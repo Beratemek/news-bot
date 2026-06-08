@@ -1,0 +1,25 @@
+# Bağımlılıklar
+node_modules/
+
+# Derleme çıktıları
+dist/
+build/
+*.tsbuildinfo
+
+# Ortam değişkenleri (sırlar) — .env.example commit'lenir, .env ASLA
+.env
+.env.local
+.env.*.local
+
+# MCP yerel yapılandırması (örnek dosya commit'lenir)
+mcp.config.json
+
+# Loglar
+*.log
+logs/
+
+# İşletim sistemi / editör
+.DS_Store
+Thumbs.db
+.idea/
+*.swp

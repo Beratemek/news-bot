@@ -1,0 +1,27 @@
+{
+  "_comment_1": "Senin platformun MCP'ye URL ile bağlanıyor (host.docker.internal üzerinden host makineye ulaşıyor). Aşağıda iki seçenek var.",
+
+  "_secenek_A_test_http_server": {
+    "aciklama": "TEST için (DB YOK, bellek-içi). Önce: npm run build && npm run mcp:http  → server http://localhost:3013 açar. Platformdaki 'Yeni MCP Ekle' formuna şunu gir:",
+    "Sunucu_Adi": "news-bot-test",
+    "URL": "http://host.docker.internal:3013/mcp"
+  },
+
+  "_secenek_B_stdio_production": {
+    "aciklama": "Production için (PostgreSQL'li, stdio). Claude Desktop / Cursor gibi stdio destekleyen istemciler bu JSON'u kullanır. Senin URL tabanlı platformun için DEĞİL.",
+    "mcpServers": {
+      "news-bot": {
+        "command": "node",
+        "args": ["c:\\Users\\emexb\\OneDrive\\Desktop\\news-bot\\dist\\mcp\\server.js"],
+        "env": {
+          "DB_HOST": "localhost",
+          "DB_PORT": "5432",
+          "DB_USERNAME": "postgres",
+          "DB_PASSWORD": "postgres",
+          "DB_NAME": "news_bot",
+          "DB_SYNCHRONIZE": "true"
+        }
+      }
+    }
+  }
+}

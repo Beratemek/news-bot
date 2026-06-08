@@ -1,0 +1,47 @@
+{
+  "name": "news-bot",
+  "version": "1.0.0",
+  "description": "Multi-tenant sektörel haber takip ve arşivleme botu (RSS + HTML scraping)",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/api/index.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/api/index.ts",
+    "seed": "ts-node src/scripts/seed.ts",
+    "mcp": "node dist/mcp/server.js",
+    "mcp:dev": "ts-node src/mcp/server.ts",
+    "mcp:http": "node dist/mcp/httpServer.js",
+    "mcp:http:dev": "ts-node src/mcp/httpServer.ts",
+    "mcp:http:db": "node dist/mcp/httpServerDb.js",
+    "mcp:http:db:dev": "ts-node src/mcp/httpServerDb.ts",
+    "mcp:tenant1": "cross-env DEFAULT_TENANT_SLUG=demo-maden MCP_HTTP_PORT=3013 node dist/mcp/httpServerDb.js",
+    "mcp:tenant2": "cross-env DEFAULT_TENANT_SLUG=demo-mermer MCP_HTTP_PORT=3014 node dist/mcp/httpServerDb.js",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "typeorm": "typeorm-ts-node-commonjs",
+    "migration:generate": "npm run typeorm -- migration:generate -d src/config/data-source.ts",
+    "migration:run": "npm run typeorm -- migration:run -d src/config/data-source.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.102.0",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "cheerio": "^1.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.22.2",
+    "pg": "^8.13.1",
+    "reflect-metadata": "^0.2.2",
+    "rss-parser": "^3.13.0",
+    "typeorm": "^0.3.20",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.10.2",
+    "cross-env": "^7.0.3",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.7.2"
+  }
+}
