@@ -3,6 +3,7 @@ import { Building2, Loader2, Plus, Radar, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Tenant } from "@/types";
 import { TenantDetail } from "@/components/TenantDetail";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -125,7 +126,7 @@ export function App() {
                       "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
                       active
                         ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
-                        : "bg-white/[0.05] text-muted-foreground group-hover:text-foreground",
+                        : "bg-foreground/[0.06] text-muted-foreground group-hover:text-foreground",
                     )}
                   >
                     <Building2 className="size-4" />
@@ -143,15 +144,23 @@ export function App() {
           )}
         </nav>
 
-        <div className="relative border-t border-border px-5 py-3.5">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="relative flex size-2">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/60" />
-              <span className="relative inline-flex size-2 rounded-full bg-emerald-400" />
+        <div className="relative space-y-3 border-t border-border px-5 py-3.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Tema
             </span>
-            Otomatik tarama aktif
+            <ThemeToggle />
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground/70">Rastgele 60–90 dk arayla</div>
+          <div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/60" />
+                <span className="relative inline-flex size-2 rounded-full bg-emerald-400" />
+              </span>
+              Otomatik tarama aktif
+            </div>
+            <div className="mt-1 text-[11px] text-muted-foreground/70">Rastgele 60–90 dk arayla</div>
+          </div>
         </div>
       </aside>
 
@@ -159,7 +168,7 @@ export function App() {
       <main className="relative min-w-0 flex-1 overflow-y-auto">
         {error && (
           <div className="mx-auto mt-6 max-w-3xl px-8">
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-red-300">
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error} — API çalışıyor mu? (<code className="font-mono">npm run dev</code>, port 3020)
             </div>
           </div>
@@ -169,7 +178,7 @@ export function App() {
           <TenantDetail
             key={selected.id}
             tenant={selected}
-            onChanged={() => loadTenants()}
+            onBack={() => setSelectedId(null)}
             onDeleted={() => {
               setSelectedId(null);
               void loadTenants(false);

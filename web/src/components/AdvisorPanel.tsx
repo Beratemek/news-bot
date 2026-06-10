@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ExternalLink, Loader2, Save, Sparkles, Wand2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { AdvisorSuggestion } from "@/types";
@@ -28,6 +28,16 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
   const [pickedKeywords, setPickedKeywords] = useState<Set<string>>(new Set());
 
   const dirty = about !== savedAbout;
+
+  // "Firma Hakkında" alanı içeriğe göre aşağı doğru otomatik büyür.
+  const aboutRef = useRef<HTMLTextAreaElement>(null);
+  const autoGrowAbout = () => {
+    const el = aboutRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
+  useEffect(autoGrowAbout, [about]);
 
   const saveAbout = async () => {
     setSaving(true);
@@ -110,10 +120,14 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
             )}
           </div>
           <Textarea
-            rows={6}
+            ref={aboutRef}
             placeholder="Firmanı uzunca anlat: ne iş yapar, hangi ürün/hizmetler, hedef pazar, rakipler, ilgilendiği konular..."
             value={about}
-            onChange={(e) => setAbout(e.target.value)}
+            onChange={(e) => {
+              setAbout(e.target.value);
+              autoGrowAbout();
+            }}
+            className="min-h-44 max-h-[70vh] resize-none overflow-y-auto"
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={saveAbout} disabled={saving || !dirty}>

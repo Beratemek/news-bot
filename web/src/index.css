@@ -7,8 +7,13 @@
  * tek canlı indigo aksan. Tüm shadcn bileşenleri bu değişkenleri kullanır.
  */
 :root {
-  color-scheme: dark;
   --radius: 0.7rem;
+}
+
+/* ───────── KOYU (varsayılan) ───────── */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
 
   --background: oklch(0.165 0.012 264);
   --foreground: oklch(0.97 0.004 264);
@@ -34,6 +39,75 @@
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 13%);
   --ring: oklch(0.62 0.196 266);
+
+  --scrollbar-thumb: oklch(1 0 0 / 0.13);
+  --scrollbar-thumb-hover: oklch(1 0 0 / 0.22);
+}
+
+/* ───────── AÇIK (beyaz) ───────── */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.012 264);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.012 264);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.012 264);
+
+  --primary: oklch(0.585 0.2 266);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.965 0.005 264);
+  --secondary-foreground: oklch(0.26 0.012 264);
+  --muted: oklch(0.965 0.005 264);
+  --muted-foreground: oklch(0.52 0.014 264);
+  --accent: oklch(0.95 0.008 264);
+  --accent-foreground: oklch(0.24 0.012 264);
+
+  --destructive: oklch(0.577 0.22 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --border: oklch(0.21 0.01 264 / 12%);
+  --input: oklch(0.21 0.01 264 / 16%);
+  --ring: oklch(0.585 0.2 266);
+
+  --scrollbar-thumb: oklch(0 0 0 / 0.18);
+  --scrollbar-thumb-hover: oklch(0 0 0 / 0.3);
+}
+
+/* ───────── GRİ ───────── */
+[data-theme="gray"] {
+  color-scheme: light;
+
+  --background: oklch(0.915 0.004 264);
+  --foreground: oklch(0.22 0.012 264);
+
+  --card: oklch(0.975 0.003 264);
+  --card-foreground: oklch(0.22 0.012 264);
+  --popover: oklch(0.975 0.003 264);
+  --popover-foreground: oklch(0.22 0.012 264);
+
+  --primary: oklch(0.585 0.2 266);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.885 0.004 264);
+  --secondary-foreground: oklch(0.26 0.012 264);
+  --muted: oklch(0.895 0.004 264);
+  --muted-foreground: oklch(0.455 0.012 264);
+  --accent: oklch(0.86 0.006 264);
+  --accent-foreground: oklch(0.24 0.012 264);
+
+  --destructive: oklch(0.577 0.22 27);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --border: oklch(0.2 0.01 264 / 14%);
+  --input: oklch(0.2 0.01 264 / 18%);
+  --ring: oklch(0.585 0.2 266);
+
+  --scrollbar-thumb: oklch(0 0 0 / 0.2);
+  --scrollbar-thumb-hover: oklch(0 0 0 / 0.32);
 }
 
 @theme inline {
@@ -86,23 +160,23 @@
     background: oklch(0.62 0.196 266 / 0.35);
   }
 
-  /* İnce, sade scrollbar (koyu temaya uygun) */
+  /* İnce, sade scrollbar (aktif temaya göre renk alır) */
   * {
     scrollbar-width: thin;
-    scrollbar-color: oklch(1 0 0 / 0.14) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
   *::-webkit-scrollbar {
     width: 9px;
     height: 9px;
   }
   *::-webkit-scrollbar-thumb {
-    background: oklch(1 0 0 / 0.13);
+    background: var(--scrollbar-thumb);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: oklch(1 0 0 / 0.22);
+    background: var(--scrollbar-thumb-hover);
     background-clip: padding-box;
   }
 }
