@@ -42,9 +42,17 @@ export const api = {
   removeKeyword: (tenantId: string, value: string) =>
     req<string[]>(`/tenants/${tenantId}/keywords/${encodeURIComponent(value)}`, { method: "DELETE" }),
 
-  // News + scrape
-  listNews: (tenantId: string, q?: string) =>
-    req<NewsItem[]>(`/tenants/${tenantId}/news${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  // News + scrape — sayfalı: { items, total } döner
+  listNews: (tenantId: string, opts?: { page?: number; limit?: number; q?: string }) => {
+    const p = new URLSearchParams();
+    if (opts?.page) p.set("page", String(opts.page));
+    if (opts?.limit) p.set("limit", String(opts.limit));
+    if (opts?.q) p.set("q", opts.q);
+    const qs = p.toString();
+    return req<{ items: NewsItem[]; total: number; page: number; limit: number }>(
+      `/tenants/${tenantId}/news${qs ? `?${qs}` : ""}`,
+    );
+  },
   scrapeNow: (tenantId: string) =>
     req<{ sources: number; inserted: number }>(`/tenants/${tenantId}/scrape-now`, { method: "POST" }),
 

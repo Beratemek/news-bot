@@ -207,19 +207,35 @@ export function createApiRouter(deps: ApiDeps): Router {
   );
 
   // ------------------------------------------------------------------ News
+  // Sayfalı liste: `?page=1&limit=10`. `total` ile birlikte döner ki istemci
+  // "10 / 235" gibi toplam sayacı gösterebilsin. take/skip + getManyAndCount
+  // tek sorguda hem sayfayı hem (limit'ten bağımsız) toplam adedi verir.
   router.get(
     "/tenants/:id/news",
     ah(async (req, res) => {
-      const limit = Math.min(Number(req.query.limit ?? 50), 200);
+      const limit = Math.min(Math.max(Number(req.query.limit ?? 10), 1), 100);
+      const page = Math.max(Number(req.query.page ?? 1), 1);
       const q = (req.query.q as string | undefined)?.trim();
       const qb = newsRepo
         .createQueryBuilder("n")
+        // Yalnızca istemcinin kullandığı alanlar — urlHash (iç dedupe alanı) ve
+        // sourceId gereksiz; payload'ı küçültür.
+        .select([
+          "n.id",
+          "n.title",
+          "n.summary",
+          "n.url",
+          "n.publishedAt",
+          "n.createdAt",
+          "n.matchedKeywords",
+        ])
         .where("n.tenant_id = :tid", { tid: req.params.id })
         .orderBy("COALESCE(n.publishedAt, n.createdAt)", "DESC")
-        .limit(limit);
+        .take(limit)
+        .skip((page - 1) * limit);
       if (q) qb.andWhere("(n.title ILIKE :q OR n.summary ILIKE :q)", { q: `%${q}%` });
-      const news = await qb.getMany();
-      res.json({ data: news });
+      const [items, total] = await qb.getManyAndCount();
+      res.json({ data: { items, total, page, limit } });
     }),
   );
 

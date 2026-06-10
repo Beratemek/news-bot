@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Building2, Loader2, Plus, Radar, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Tenant } from "@/types";
@@ -25,7 +25,10 @@ export function App() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const selected = tenants.find((t) => t.id === selectedId) ?? null;
+  const selected = useMemo(
+    () => tenants.find((t) => t.id === selectedId) ?? null,
+    [tenants, selectedId],
+  );
 
   const loadTenants = async (keepSelection = true) => {
     setError(null);
@@ -115,7 +118,7 @@ export function App() {
                   key={t.id}
                   onClick={() => setSelectedId(t.id)}
                   className={cn(
-                    "group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-all",
+                    "group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
                     active
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",

@@ -1,19 +1,18 @@
-import { useState } from "react";
-import { Check, CircleAlert, ExternalLink, Globe2, Loader2, Search } from "lucide-react";
+import { memo, useState } from "react";
+import { Check, CircleAlert, Globe2, Loader2, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SiteAdvice } from "@/types";
+import { hostOf } from "@/lib/url";
+import { useSuggestionPicker } from "@/hooks/useSuggestionPicker";
+import { PickableKeywordChips, PickableSourceCard } from "@/components/common/SuggestionPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
+interface Props {
+  tenantId: string;
+  onApplied: () => void;
 }
 
 /**
@@ -21,14 +20,13 @@ function hostOf(url: string): string {
  * AI o site için çalışan RSS feed(ler)i + keyword önerir; sistem her feed'i
  * gerçekten çekip doğrular (kaç haber dönüyor). Kullanıcı seçip uygular.
  */
-export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplied: () => void }) {
+export const SiteFinder = memo(function SiteFinder({ tenantId, onApplied }: Props) {
   const [site, setSite] = useState("");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SiteAdvice | null>(null);
-  const [pickedSources, setPickedSources] = useState<Set<string>>(new Set());
-  const [pickedKeywords, setPickedKeywords] = useState<Set<string>>(new Set());
+  const picker = useSuggestionPicker();
 
   const find = async () => {
     if (!site.trim()) return;
@@ -39,8 +37,10 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
       const data = await api.advisorSite(tenantId, { site: site.trim() });
       setResult(data);
       // Varsayılan: yalnızca DOĞRULANMIŞ (çalışan) feed'ler seçili gelsin.
-      setPickedSources(new Set(data.sources.filter((s) => s.valid).map((s) => s.url)));
-      setPickedKeywords(new Set(data.keywords));
+      picker.reset(
+        data.sources.filter((s) => s.valid).map((s) => s.url),
+        data.keywords,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Site bulunamadı.");
     } finally {
@@ -51,12 +51,9 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
   const apply = async () => {
     if (!result) return;
     setApplying(true);
+    setError(null);
     try {
-      const sources = result.sources
-        .filter((s) => pickedSources.has(s.url))
-        .map((s) => ({ name: s.name, url: s.url, type: s.type }));
-      const keywords = result.keywords.filter((k) => pickedKeywords.has(k));
-      await api.advisorApply(tenantId, { sources, keywords });
+      await api.advisorApply(tenantId, picker.buildPayload(result.sources, result.keywords));
       setResult(null);
       setSite("");
       onApplied();
@@ -66,14 +63,6 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
       setApplying(false);
     }
   };
-
-  const toggle = (set: Set<string>, key: string, update: (s: Set<string>) => void) => {
-    const next = new Set(set);
-    next.has(key) ? next.delete(key) : next.add(key);
-    update(next);
-  };
-
-  const pickedCount = pickedSources.size + pickedKeywords.size;
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
@@ -112,59 +101,29 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
             {result.sources.length > 0 ? (
               <div className="space-y-2">
                 <p className="text-sm font-semibold">Bulunan Feed(ler)</p>
-                {result.sources.map((s) => {
-                  const on = pickedSources.has(s.url);
-                  return (
-                    <button
-                      key={s.url}
-                      type="button"
-                      disabled={!s.valid}
-                      onClick={() => toggle(pickedSources, s.url, setPickedSources)}
-                      className={cn(
-                        "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors",
-                        !s.valid
-                          ? "cursor-not-allowed border-border bg-background opacity-60"
-                          : on
-                            ? "border-primary/40 bg-primary/5"
-                            : "border-border bg-background hover:bg-accent",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border",
-                          on ? "border-primary bg-primary text-primary-foreground" : "border-input",
-                        )}
-                      >
-                        {on && <Check className="size-3" />}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium">{s.name}</span>
-                          {s.valid ? (
-                            <Badge variant="success" className="gap-1">
-                              <Check className="size-3" /> {s.itemCount} haber
-                            </Badge>
-                          ) : (
-                            <Badge variant="destructive" className="gap-1">
-                              <CircleAlert className="size-3" /> çekilemedi
-                            </Badge>
-                          )}
-                        </div>
-                        <a
-                          href={s.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="mt-0.5 flex items-center gap-1 truncate font-mono text-xs text-muted-foreground hover:text-primary"
-                        >
-                          <span className="truncate">{hostOf(s.url)}</span>
-                          <ExternalLink className="size-3 shrink-0" />
-                        </a>
-                        {s.reason && <p className="mt-1 text-xs text-muted-foreground">{s.reason}</p>}
-                      </div>
-                    </button>
-                  );
-                })}
+                {result.sources.map((s) => (
+                  <PickableSourceCard
+                    key={s.url}
+                    name={s.name}
+                    url={s.url}
+                    urlLabel={hostOf(s.url)}
+                    reason={s.reason}
+                    picked={picker.pickedSources.has(s.url)}
+                    disabled={!s.valid}
+                    badge={
+                      s.valid ? (
+                        <Badge variant="success" className="gap-1">
+                          <Check className="size-3" /> {s.itemCount} haber
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive" className="gap-1">
+                          <CircleAlert className="size-3" /> çekilemedi
+                        </Badge>
+                      )
+                    }
+                    onToggle={() => picker.toggleSource(s.url)}
+                  />
+                ))}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">Bu site için feed bulunamadı.</p>
@@ -173,33 +132,17 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
             {result.keywords.length > 0 && (
               <div className="space-y-2">
                 <p className="text-sm font-semibold">Önerilen Anahtar Kelimeler</p>
-                <div className="flex flex-wrap gap-2">
-                  {result.keywords.map((kw) => {
-                    const on = pickedKeywords.has(kw);
-                    return (
-                      <button
-                        key={kw}
-                        type="button"
-                        onClick={() => toggle(pickedKeywords, kw, setPickedKeywords)}
-                        className={cn(
-                          "flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors",
-                          on
-                            ? "border-primary/40 bg-primary/10 text-primary"
-                            : "border-border text-muted-foreground hover:bg-accent",
-                        )}
-                      >
-                        {on && <Check className="size-3" />}
-                        {kw}
-                      </button>
-                    );
-                  })}
-                </div>
+                <PickableKeywordChips
+                  keywords={result.keywords}
+                  picked={picker.pickedKeywords}
+                  onToggle={picker.toggleKeyword}
+                />
               </div>
             )}
 
             <div className="flex items-center justify-between border-t border-border pt-3">
-              <span className="text-xs text-muted-foreground">{pickedCount} öğe seçili</span>
-              <Button size="sm" onClick={apply} disabled={applying || pickedCount === 0}>
+              <span className="text-xs text-muted-foreground">{picker.pickedCount} öğe seçili</span>
+              <Button size="sm" onClick={apply} disabled={applying || picker.pickedCount === 0}>
                 {applying && <Loader2 className="animate-spin" />}
                 Ekle
               </Button>
@@ -209,4 +152,4 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
       </CardContent>
     </Card>
   );
-}
+});
