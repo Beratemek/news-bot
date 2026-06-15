@@ -3,6 +3,7 @@ import { Tenant } from "../entities/Tenant";
 import { Source } from "../entities/Source";
 import { News } from "../entities/News";
 import { buildAggregator } from "../services/buildAggregator";
+import { AdvisorService } from "../services/AdvisorService";
 import { asString, asInt } from "./tools";
 import { logger } from "../utils/logger";
 
@@ -183,6 +184,46 @@ export function createDbToolHandler(dataSource: DataSource) {
               duplicates: r.duplicates,
               error: r.error,
             })),
+          });
+        }
+
+        case "suggest_news_sources": {
+          const sector = asString(args.sector);
+          if (!sector) return text("sector zorunludur.", true);
+          const apiKey = asString(process.env.ANTHROPIC_API_KEY);
+          if (!apiKey) {
+            return text("AI Danışman yapılandırılmamış (ANTHROPIC_API_KEY yok).", true);
+          }
+          const advisor = new AdvisorService(apiKey, asString(process.env.ANTHROPIC_MODEL));
+          const suggestion = await advisor.advise({ sector, context: asString(args.context) });
+          return text(suggestion);
+        }
+
+        case "add_keyword_to_tracker": {
+          const slug = resolveSlug();
+          const keyword = asString(args.keyword);
+          if (!keyword) return text("keyword zorunludur.", true);
+          if (!slug) {
+            return text(
+              "Müşteri belirtilmedi: tenantSlug zorunlu (varsayılan firma ayarlı değil).",
+              true
+            );
+          }
+          const tenant = await tenantRepo.findOne({ where: { slug } });
+          if (!tenant) return text(`Müşteri bulunamadı: ${slug}`, true);
+          const alreadyTracked = tenant.defaultKeywords.some(
+            (k) => k.toLowerCase() === keyword.toLowerCase()
+          );
+          if (!alreadyTracked) {
+            tenant.defaultKeywords = [...tenant.defaultKeywords, keyword];
+            await tenantRepo.save(tenant);
+          }
+          return text({
+            tenant: tenant.slug,
+            keyword,
+            added: !alreadyTracked,
+            alreadyTracked,
+            keywords: tenant.defaultKeywords,
           });
         }
 

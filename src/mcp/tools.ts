@@ -19,6 +19,8 @@ KESİN KURALLAR:
    - "<konu> haberleri / <konu> hakkında ne var" → search_news (query veya keyword)
    - "hangi kaynaklardan / neye göre çekiyoruz" → list_sources
    - "yeni haber çek / güncelle / tara" → fetch_now
+   - "bu sektör için kaynak öner / hangi sitelerden takip etmeliyim" → suggest_news_sources
+   - "<kelime>yi takibe ekle / şu konuyu da izle" → add_keyword_to_tracker
    Kullanıcı firma adını söylese de ("${defaultTenant} haberleri") söylemese de ("güncel haberler") AYNI araçları kullan.
 2. Bu isteklerde, ekranda web araması AÇIK OLSA BİLE: WEB ARAMASI YAPMA, kod ÇALIŞTIRMA (python, curl, requests, find, grep), ve DOSYA/DİZİN TARAMA (ls, /mnt/uploads gibi). Haberler bu sunucunun veritabanındadır, dosyalarda değil.
 3. SADECE kullanıcı açıkça "web'de ara / internette araştır / şu siteye bak" derse bu araçları kullanma — o, bu botun işlevi değil, platformun web aramasıdır.
@@ -35,6 +37,8 @@ KESİN KURALLAR:
    - "hangi müşteriler var" → list_tenants
    - "X hangi sitelerden çekiyor" → list_sources (tenantSlug: X)
    - "X için yeni haber çek" → fetch_now (tenantSlug: X)
+   - "X için kaynak öner / hangi sitelerden takip etmeli" → suggest_news_sources
+   - "X takibine <kelime> ekle" → add_keyword_to_tracker (tenantSlug: X)
 2. Bu isteklerde, ekranda web araması AÇIK OLSA BİLE: WEB ARAMASI YAPMA, kod ÇALIŞTIRMA (python, curl, find, grep) ve DOSYA/DİZİN TARAMA (ls, /mnt/uploads gibi) yapma. Haberler bu sunucunun veritabanındadır.
 3. SADECE kullanıcı açıkça "web'de ara / internette araştır" derse bu araçları kullanma — o, bu botun işlevi değildir.
 4. Araç boş dönerse "arşivde haber yok" de ve fetch_now öner; web/dosyaya KAÇMA.`;
@@ -136,6 +140,52 @@ export const TOOLS: Tool[] = [
             "Taranacak müşteri. Boş: varsayılan firma (ayarlıysa), yoksa tüm müşteriler.",
         },
       },
+    },
+  },
+  {
+    name: "suggest_news_sources",
+    description:
+      "Bir SEKTÖR/firma tanımına göre taranması verimli haber kaynaklarını (RSS) ve sektörel " +
+      "anahtar kelimeleri ÖNERİR (AI Danışman). 'Bu sektör için hangi kaynaklardan/kelimelerden " +
+      "takip etmeliyim, kaynak öner' için kullan. Bu yalnızca ÖNERİDİR — kaynakları otomatik " +
+      "EKLEMEZ. Çalışması için sunucuda ANTHROPIC_API_KEY tanımlı olmalı.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        sector: {
+          type: "string",
+          description:
+            "Sektör veya firma tanımı (örn. 'mermer ihracatı', 'çinko madenciliği').",
+        },
+        context: {
+          type: "string",
+          description:
+            "İsteğe bağlı ek bağlam (firma hakkında kısa bilgi, odaklanılacak konular).",
+        },
+      },
+      required: ["sector"],
+    },
+  },
+  {
+    name: "add_keyword_to_tracker",
+    description:
+      "Bir müşterinin (firma) takip listesine (defaultKeywords) yeni bir anahtar kelime ekler. " +
+      "Sonraki taramalarda bu kelimeye uyan haberler de yakalanır. '<kelime>yi takibe ekle', " +
+      "'şu konuyu da izle' için kullan. Kelime zaten listedeyse tekrar eklemez (alreadyTracked döner).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        tenantSlug: {
+          type: "string",
+          description:
+            "Müşteri slug'ı. Tek-firma modunda BOŞ BIRAK; varsayılan firma otomatik uygulanır.",
+        },
+        keyword: {
+          type: "string",
+          description: "Takip listesine eklenecek anahtar kelime (örn. 'ihracat teşviki').",
+        },
+      },
+      required: ["keyword"],
     },
   },
 ];
