@@ -53,7 +53,15 @@ export function matchKeywords(item: RawNewsItem, keywords: string[]): string[] {
 
   for (const kw of keywords) {
     const needle = normalize(kw);
-    if (needle && matchesAtWordStart(haystack, needle)) {
+    if (!needle) continue;
+    // Çok kelimeli keyword'ler için tam (bitişik) ifade aramak recall'ı yok eder:
+    // "çinko fiyatları London Metal Exchange" gibi ifadeler bir başlıkta aynen
+    // geçmez. Bunun yerine ifadeyi kelimelere böl ve HER anlamlı kelimenin
+    // (≥3 harf) metinde KELİME BAŞINDA (sırasız) geçmesini ara. Tek kelimeli
+    // keyword'lerde davranış öncekiyle aynıdır.
+    const words = needle.split(" ").filter((w) => w.length >= 3);
+    if (words.length === 0) continue;
+    if (words.every((w) => matchesAtWordStart(haystack, w))) {
       matched.add(kw); // Orijinal (normalize edilmemiş) keyword'ü etiket olarak sakla.
     }
   }

@@ -39,6 +39,7 @@ export const api = {
   toggleSource: (id: string, isActive: boolean) =>
     req<Source>(`/sources/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ isActive }) }),
   deleteSource: (id: string) => req(`/sources/${id}`, { method: "DELETE" }),
+  deleteAllSources: () => req<{ deleted: boolean }>("/sources", { method: "DELETE" }),
 
   // Anahtar kelimeler (global, DB-yönetimli)
   listKeywords: () => req<string[]>("/keywords"),
@@ -46,6 +47,7 @@ export const api = {
     req<string[]>("/keywords", { method: "POST", body: JSON.stringify({ value }) }),
   removeKeyword: (value: string) =>
     req<string[]>(`/keywords/${encodeURIComponent(value)}`, { method: "DELETE" }),
+  clearKeywords: () => req<string[]>("/keywords", { method: "DELETE" }),
 
   // Haberler + tarama
   listNews: (params?: { q?: string; page?: number; limit?: number }) => {
@@ -57,7 +59,7 @@ export const api = {
     return req<NewsPage>(`/news${suffix}`);
   },
   scrapeNow: (input?: { limit?: number }) =>
-    req<{ sources: number; inserted: number; accepted: number; limit: number }>("/scrape-now", {
+    req<{ sources: number; inserted: number; accepted: number; limit: number | null }>("/scrape-now", {
       method: "POST",
       body: JSON.stringify(input ?? {}),
     }),

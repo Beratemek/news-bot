@@ -12,5 +12,8 @@ export function buildAggregator(dataSource: DataSource): AggregatorService {
     timeoutMs: Number(process.env.HTTP_TIMEOUT_MS ?? 15000),
     userAgent: process.env.HTTP_USER_AGENT ?? "NewsBot/1.0",
     disableAfterErrors: 5,
+    // VALIDATE_LINKS=false ile kapatılabilir (varsayılan açık).
+    validateLinks: (process.env.VALIDATE_LINKS ?? "true").toLowerCase() !== "false",
+    linkTimeoutMs: Number(process.env.LINK_TIMEOUT_MS ?? 10000),
   });
 }

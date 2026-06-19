@@ -103,6 +103,17 @@ export function createApiRouter(deps: ApiDeps): Router {
     }),
   );
 
+  // Tüm anahtar kelimeleri temizle.
+  router.delete(
+    "/keywords",
+    ah(async (_req, res) => {
+      const s = await settings();
+      s.defaultKeywords = [];
+      await saveSettings(s);
+      res.json({ data: [] });
+    }),
+  );
+
   // ---------------------------------------------------------------- Sources
   router.get(
     "/sources",
@@ -163,6 +174,15 @@ export function createApiRouter(deps: ApiDeps): Router {
     "/sources/:id",
     ah(async (req, res) => {
       await sourceRepo.delete(req.params.id);
+      res.json({ data: { deleted: true } });
+    }),
+  );
+
+  // Tüm kaynakları sil. İLİŞKİLİ HABERLER de (news.source ON DELETE CASCADE) silinir.
+  router.delete(
+    "/sources",
+    ah(async (_req, res) => {
+      await sourceRepo.createQueryBuilder().delete().execute();
       res.json({ data: { deleted: true } });
     }),
   );

@@ -153,7 +153,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<To
         .map((k) => k.trim().toLocaleLowerCase("tr-TR"))
         .filter((k) => k.length >= 2);
       const query = asString(args.query)?.toLocaleLowerCase("tr-TR");
-      const limit = asInt(args.limit, 20, 1, 50);
+      const limit = asInt(args.limit, 20, 5, 100);
       const sinceHours =
         args.sinceHours != null ? asInt(args.sinceHours, 24, 1, 24 * 365) : undefined;
       const since = sinceHours ? Date.now() - sinceHours * 3600 * 1000 : undefined;
@@ -179,7 +179,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<To
     }
 
     case "latest_news": {
-      const limit = asInt(args.limit, 20, 1, 50);
+      const limit = asInt(args.limit, 20, 5, 100);
       const items = STORE.slice().sort((a, b) => recency(b) - recency(a));
       return text(viewNews(items.slice(0, limit)));
     }

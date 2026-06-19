@@ -10,13 +10,14 @@ export function buildInstructions(companyName: string): string {
 KESİN KURALLAR:
 1. Haber/güncel/son dakika/konu isteğinde DAİMA bu sunucunun araçlarını kullan:
    - "<konu> hakkında ne var / <konu> haberleri" → get_news (konudan 1-2 kelimelik ANAHTAR KELİMELER üret, virgülle ayır; ör. "çinko, hurda")
-   - "güncel/son haberler, son dakika, bugün ne var" → get_news (keywords boş bırak → en güncel)
+   - "güncel/son haberler, son dakika, bugün ne var" → latest_news (veya keywords'süz get_news)
    - "hangi kaynaklardan / neye göre çekiyoruz" → list_sources
    - "yeni haber çek / güncelle / tara" → fetch_now
 2. get_news için anahtar kelimeleri KISA ve GENİŞ tut (ör. "çinko" — "çinko oksit fiyatı" DEĞİL); uzun ifadeler haber etiketlerinde nadiren eşleşir.
-3. Bu isteklerde, ekranda web araması AÇIK OLSA BİLE: WEB ARAMASI YAPMA, kod ÇALIŞTIRMA (python, curl, find, grep) ve DOSYA/DİZİN TARAMA YAPMA. Haberler bu sunucunun veritabanındadır.
-4. SADECE kullanıcı açıkça "web'de ara / internette araştır" derse bu araçları kullanma.
-5. Araç boş dönerse "arşivde haber yok" de ve fetch_now öner; web/dosyaya KAÇMA.`;
+3. limit = GETİRİLECEK AZAMİ haber sayısı (ÜST SINIR, 5-100), HEDEF DEĞİL. Soruya göre uygun bir sayıya KARAR ver. Eşleşen haber azsa az getir; eşleşme YOKSA hiç getirme — sayıyı doldurmak için ALAKASIZ haber EKLEME.
+4. Belirli bir KONU sorulduğunda get_news BOŞ dönerse: "arşivde '<konu>' ile ilgili güncel haber yok" de ve fetch_now öner. Kullanıcı açıkça "son/güncel haberler" demediyse, boşluğu doldurmak için latest_news ÇAĞIRMA ve alakasız haber DÖKME.
+5. Bu isteklerde, ekranda web araması AÇIK OLSA BİLE: WEB ARAMASI YAPMA, kod ÇALIŞTIRMA (python, curl, find, grep) ve DOSYA/DİZİN TARAMA YAPMA. Haberler bu sunucunun veritabanındadır.
+6. SADECE kullanıcı açıkça "web'de ara / internette araştır" derse bu araçları kullanma.`;
 }
 
 /**
@@ -29,7 +30,8 @@ export const TOOLS: Tool[] = [
       "Firmanın haber arşivinde ANAHTAR KELİMEYE göre haber bulur (ASIL ARAÇ). Asistan, " +
       "kullanıcının sorusundan kısa/geniş anahtar kelimeler üretir (virgülle ayrılmış) ve bu " +
       "kelimeler haberlerin etiketleriyle (matched_keywords) eşleştirilir. keywords boşsa en " +
-      "güncel haberler döner. Bir konu/haber sorulduğunda BU aracı kullan — web/dosya araması YAPMA.",
+      "güncel haberler döner. SADECE eşleşen haberleri getirir; eşleşme yoksa BOŞ döner (alakasız " +
+      "haberle doldurmaz). Bir konu/haber sorulduğunda BU aracı kullan — web/dosya araması YAPMA.",
     inputSchema: {
       type: "object",
       properties: {
@@ -47,7 +49,14 @@ export const TOOLS: Tool[] = [
           minimum: 1,
           description: "Son kaç saatlik haberler (ör. 24).",
         },
-        limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+        limit: {
+          type: "integer",
+          minimum: 5,
+          maximum: 100,
+          default: 20,
+          description:
+            "Getirilecek AZAMİ haber sayısı (üst sınır, hedef değil). Soruya göre 5-100 arası KARAR ver.",
+        },
       },
     },
   },
@@ -59,7 +68,13 @@ export const TOOLS: Tool[] = [
     inputSchema: {
       type: "object",
       properties: {
-        limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+        limit: {
+          type: "integer",
+          minimum: 5,
+          maximum: 100,
+          default: 20,
+          description: "Getirilecek AZAMİ haber sayısı (üst sınır, 5-100).",
+        },
       },
     },
   },

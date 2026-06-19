@@ -6,7 +6,6 @@ import { SearchBox } from "./SearchBox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 
 const PAGE = 20;
 
@@ -17,7 +16,6 @@ export function NewsTab() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [scraping, setScraping] = useState(false);
-  const [count, setCount] = useState(20); // "Haber Çek" adedi (5-100)
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = async (q: string, lim: number) => {
@@ -54,8 +52,8 @@ export function NewsTab() {
     setScraping(true);
     setMsg(null);
     try {
-      const r = await api.scrapeNow({ limit: count });
-      setMsg(`Tarama bitti: ${r.inserted} yeni haber (limit ${r.limit}, ${r.sources} kaynak).`);
+      const r = await api.scrapeNow();
+      setMsg(`Tarama bitti: ${r.inserted} yeni haber (${r.sources} kaynak, eşleşen tüm haberler).`);
       await load(query, limit);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Tarama başarısız.");
@@ -74,20 +72,9 @@ export function NewsTab() {
           placeholder="Başlık, özet veya kaynak ara…"
           className="min-w-64 flex-1"
         />
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Adet</span>
-          <Input
-            type="number"
-            min={5}
-            max={100}
-            value={count}
-            onChange={(e) => setCount(Math.min(100, Math.max(5, Number(e.target.value) || 20)))}
-            className="h-9 w-20"
-          />
-          <Button onClick={scrape} disabled={scraping}>
-            {scraping ? <Loader2 className="animate-spin" /> : <Play />} Haber Çek
-          </Button>
-        </div>
+        <Button onClick={scrape} disabled={scraping}>
+          {scraping ? <Loader2 className="animate-spin" /> : <Play />} Haber Çek
+        </Button>
       </div>
 
       {msg && (
@@ -143,7 +130,7 @@ export function NewsTab() {
                         </span>
                       )}
                       {(n.matchedKeywords ?? []).slice(0, 8).map((k) => (
-                        <Badge key={k} variant="success" className="text-[10px]">
+                        <Badge key={k} variant="success" className="text-xs px-2.5 py-1">
                           {k}
                         </Badge>
                       ))}

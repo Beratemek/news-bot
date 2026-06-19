@@ -22,7 +22,13 @@ const SuggestionSchema = z.object({
       }),
     )
     .describe("Taranması önerilen 5-10 haber kaynağı."),
-  keywords: z.array(z.string()).describe("Sektöre özel 8-15 Türkçe anahtar kelime."),
+  keywords: z
+    .array(z.string())
+    .describe(
+      "Sektöre özel 8-15 Türkçe anahtar kelime. KISA tut: 1-2 kelime (ör. 'çinko', " +
+        "'çinko oksit', 'hurda', 'şehir madenciliği'). Uzun ifade YAZMA (ör. 'çinko " +
+        "fiyatları London Metal Exchange' YANLIŞ) — uzun ifadeler haber başlıklarında eşleşmez.",
+    ),
 });
 
 export type AdvisorSuggestion = z.infer<typeof SuggestionSchema>;
@@ -56,6 +62,16 @@ export class AdvisorService {
       "Görevin: verilen sektör/firma için taranacak haber kaynaklarını ve en iyi",
       "anahtar kelimeleri önermek.",
       "",
+      "EN ÖNEMLİ KURAL — FİRMA TANIMINA SADIK KAL:",
+      "- Önerdiğin HER kaynak ve HER anahtar kelime, SADECE sana verilen 'Firma /",
+      "  sektör tanımı' metnindeki GERÇEK faaliyet, ürün ve sektöre dayanmalı.",
+      "- Tanımı dikkatle oku ve önce firmanın ASIL işini/sektörünü kendi içinde belirle;",
+      "  tüm önerileri ona göre üret. Metinde ne yazıyorsa firma O işi yapıyordur.",
+      "- ASLA ezbere/varsayılan bir sektör (ör. mermer, tekstil, inşaat) varsayma;",
+      "  metinde geçmiyorsa o sektöre ait kaynak/kelime ÖNERME. Tahmin yürütme.",
+      "- Örnek: tanım 'çinko/kurşun geri kazanımı, EAO tozu, Waelz prosesi' diyorsa,",
+      "  öneriler metal/geri dönüşüm/madencilik odaklı olmalı — mermer/doğal taş DEĞİL.",
+      "",
       "ÇOK ÖNEMLİ — kaynak tipi kuralları:",
       '- HER kaynak ÇALIŞAN bir RSS feed olmalı. type her zaman "rss".',
       '- ASLA type="html" verme (HTML kazıma CSS seçici gerektirir, sistemde çalışmaz).',
@@ -68,7 +84,9 @@ export class AdvisorService {
       "  İngilizce bir kaynak istiyorsan onu Google News RSS (hl=tr) ile sar.",
       "",
       "Diğer kurallar:",
-      "- Anahtar kelimeler Türkçe, sektörün diline uygun ve spesifik olsun.",
+      "- Anahtar kelimeler Türkçe ve sektörün diline uygun olsun.",
+      "- Anahtar kelimeler KISA olsun: 1-2 kelime (ör. 'çinko', 'hurda', 'çinko oksit').",
+      "  Uzun/çok kelimeli ifadeler haber başlıklarında eşleşmediği için işe yaramaz.",
       "- Türkçe yaz.",
     ].join("\n");
   }

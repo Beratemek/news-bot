@@ -80,7 +80,7 @@ export function createDbToolHandler(dataSource: DataSource) {
         case "get_news": {
           const keywords = parseKeywords(asString(args.keywords));
           const query = asString(args.query);
-          const limit = asInt(args.limit, 20, 1, 50);
+          const limit = asInt(args.limit, 20, 5, 100);
           const sinceHours =
             args.sinceHours != null ? asInt(args.sinceHours, 24, 1, 24 * 365) : undefined;
 
@@ -119,7 +119,7 @@ export function createDbToolHandler(dataSource: DataSource) {
         }
 
         case "latest_news": {
-          const limit = asInt(args.limit, 20, 1, 50);
+          const limit = asInt(args.limit, 20, 5, 100);
           const items = await newsRepo
             .createQueryBuilder("news")
             .leftJoinAndSelect("news.source", "source")

@@ -9,6 +9,17 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
@@ -50,6 +61,12 @@ export function SourcesTab() {
   const [eType, setEType] = useState<SourceType>("rss");
   const [saving, setSaving] = useState(false);
 
+  // Silme onayı: tek kaynak ("one") ya da tümü ("all").
+  const [confirm, setConfirm] = useState<{ type: "one"; src: Source } | { type: "all" } | null>(
+    null,
+  );
+  const [clearing, setClearing] = useState(false);
+
   useEffect(() => {
     (async () => {
       try {
@@ -89,6 +106,19 @@ export function SourcesTab() {
       await api.deleteSource(id);
     } catch {
       setSources(snapshot);
+    }
+  };
+
+  const removeAll = async () => {
+    const snapshot = sources;
+    setClearing(true);
+    setSources([]); // optimistik
+    try {
+      await api.deleteAllSources();
+    } catch {
+      setSources(snapshot);
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -175,6 +205,16 @@ export function SourcesTab() {
             placeholder="Ad / URL / kelime ara…"
             className="ml-auto w-56"
           />
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => setConfirm({ type: "all" })}
+            disabled={sources.length === 0 || clearing}
+            title="Tüm siteleri sil"
+          >
+            {clearing ? <Loader2 className="animate-spin" /> : <Trash2 />} Tümünü Sil
+          </Button>
         </div>
         <CardContent className="py-2">
           {loading ? (
@@ -227,7 +267,7 @@ export function SourcesTab() {
                     size="icon-sm"
                     className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
                     title="Sil"
-                    onClick={() => remove(s.id)}
+                    onClick={() => setConfirm({ type: "one", src: s })}
                   >
                     <Trash2 />
                   </Button>
@@ -276,6 +316,36 @@ export function SourcesTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Silme onayı (tek kaynak / tümü) */}
+      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirm?.type === "all" ? "Tüm siteleri sil?" : "Bu siteyi sil?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm?.type === "all"
+                ? `${sources.length} takip edilen site ve bu sitelere ait arşivlenmiş haberler kalıcı olarak silinecek. Bu işlem geri alınamaz.`
+                : confirm?.type === "one"
+                  ? `"${confirm.src.name}" silinecek ve bu kaynağa ait arşivlenmiş haberler de kaldırılacak. Bu işlem geri alınamaz.`
+                  : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={clearing}>İptal</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                if (confirm?.type === "all") void removeAll();
+                else if (confirm?.type === "one") void remove(confirm.src.id);
+              }}
+            >
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

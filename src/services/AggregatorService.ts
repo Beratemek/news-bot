@@ -7,6 +7,7 @@ import { RawNewsItem } from "../fetchers/types";
 import { matchKeywords, shouldAccept } from "../utils/keywords";
 import { buildMatchedKeywords } from "../utils/contentKeywords";
 import { urlHash } from "../utils/url";
+import { checkLink } from "../utils/validateLink";
 import { mapWithConcurrency, sleep } from "../utils/concurrency";
 import { getSettings, clampFetchLimit } from "./settings";
 import { logger } from "../utils/logger";
@@ -16,6 +17,10 @@ export interface AggregatorConfig extends FetcherOptions {
   requestDelayMs: number;
   /** Bu sayıda ardışık hata sonrası kaynak otomatik pasifleştirilir. */
   disableAfterErrors: number;
+  /** Kayıttan önce her haber linkinin canlı olup olmadığı doğrulansın mı. */
+  validateLinks: boolean;
+  /** Link doğrulama isteği için timeout (ms). */
+  linkTimeoutMs: number;
 }
 
 /** Keyword filtresinden geçmiş, hash'lenmiş aday haber. */
@@ -27,7 +32,10 @@ export interface RunResult {
   accepted: number;
   inserted: number;
   duplicates: number;
-  limit: number;
+  /** Linki ölü/ulaşılamaz olduğu için elenen aday sayısı. */
+  brokenDropped: number;
+  /** Uygulanan üst sınır; null ise sınırsız (tüm eşleşen haberler yazıldı). */
+  limit: number | null;
   perSource: { source: string; fetched: number; accepted: number; error?: string }[];
 }
 
@@ -50,14 +58,16 @@ export class AggregatorService {
   }
 
   /**
-   * Tek tarama turu. Global default_keywords + fetch_limit DB'den okunur.
+   * Tek tarama turu. Global default_keywords DB'den okunur.
    * @param opts.sourceId Yalnızca bir kaynağı tara.
-   * @param opts.limit    Bu tur için çekme limiti (clamp 5-100); yoksa fetch_limit.
+   * @param opts.limit    OPSİYONEL üst sınır (clamp 5-100). VERİLMEZSE sınırsız:
+   *                      anahtar kelimeyle eşleşen TÜM (mükerrer olmayan, linki
+   *                      canlı) haberler yazılır.
    */
   async run(opts?: { sourceId?: string; limit?: number }): Promise<RunResult> {
     const settings = await getSettings(this.dataSource);
     const globalKeywords = settings.defaultKeywords ?? [];
-    const limit = clampFetchLimit(opts?.limit, settings.fetchLimit);
+    const limit = opts?.limit != null ? clampFetchLimit(opts.limit, 20) : null;
 
     const where: Record<string, unknown> = { isActive: true };
     if (opts?.sourceId) where.id = opts.sourceId;
@@ -75,9 +85,10 @@ export class AggregatorService {
     const deduped = this.dedupeByHash(all);
     const fresh = await this.dropExisting(deduped);
 
-    // 3) En yeniyi öne al, limite göre kes.
+    // 3) En yeniyi öne al; linki canlı olanlardan limit kadarını seç (ölü
+    //    linkliler DB'ye YAZILMAZ).
     fresh.sort((a, b) => this.recency(b) - this.recency(a));
-    const selected = fresh.slice(0, limit);
+    const { live: selected, brokenDropped } = await this.selectLive(fresh, limit);
 
     // 4) Algoritmik etiketle, entity'leştir, yaz.
     const entities = selected.map((c) =>
@@ -100,6 +111,7 @@ export class AggregatorService {
       accepted: fresh.length,
       inserted,
       duplicates: selected.length - inserted,
+      brokenDropped,
       limit,
       perSource: perSource.map((r) => ({
         source: r.source,
@@ -111,9 +123,55 @@ export class AggregatorService {
     logger.info("Tarama bitti", {
       inserted: result.inserted,
       accepted: result.accepted,
+      brokenDropped,
       limit,
     });
     return result;
+  }
+
+  /**
+   * Recency'ye göre sıralı adaylar arasından linki CANLI olan ilk `limit`
+   * tanesini seçer. Ölü/ulaşılamaz linkli adaylar elenir; eleme olduğunda
+   * sıradaki adaylarla limit doldurulmaya çalışılır (backfill). Doğrulama
+   * kapalıysa eski davranış: ilk `limit` aday.
+   */
+  private async selectLive(
+    sorted: Candidate[],
+    limit: number | null,
+  ): Promise<{ live: Candidate[]; brokenDropped: number }> {
+    if (!this.config.validateLinks) {
+      return { live: limit == null ? sorted : sorted.slice(0, limit), brokenDropped: 0 };
+    }
+
+    const live: Candidate[] = [];
+    let brokenDropped = 0;
+    let cursor = 0;
+
+    // Dalga dalga doğrula: her dalgada kalan ihtiyaç kadar (en az concurrency)
+    // adayı paralel kontrol et. limit null ise (sınırsız) hepsini doğrula;
+    // değilse limit dolana ya da aday bitene kadar devam et.
+    while (cursor < sorted.length && (limit == null || live.length < limit)) {
+      const remaining = sorted.length - cursor;
+      const need = limit == null ? remaining : limit - live.length;
+      const waveSize = Math.min(remaining, Math.max(need, this.config.concurrency));
+      const wave = sorted.slice(cursor, cursor + waveSize);
+      cursor += waveSize;
+
+      const checks = await mapWithConcurrency(wave, this.config.concurrency, (c) =>
+        checkLink(c.url, { timeoutMs: this.config.linkTimeoutMs, userAgent: this.config.userAgent }),
+      );
+
+      for (let i = 0; i < wave.length && (limit == null || live.length < limit); i++) {
+        if (checks[i].ok) {
+          live.push(wave[i]);
+        } else {
+          brokenDropped++;
+          logger.debug("Ölü link elendi", { url: wave[i].url, reason: checks[i].error });
+        }
+      }
+    }
+
+    return { live, brokenDropped };
   }
 
   /** Tek kaynak: fetch → filtrele → aday üret. Hata izole edilir. */
