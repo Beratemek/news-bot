@@ -16,8 +16,9 @@ KESİN KURALLAR:
 2. get_news için anahtar kelimeleri KISA ve GENİŞ tut (ör. "çinko" — "çinko oksit fiyatı" DEĞİL); uzun ifadeler haber etiketlerinde nadiren eşleşir.
 3. limit = GETİRİLECEK AZAMİ haber sayısı (ÜST SINIR, 5-100), HEDEF DEĞİL. Soruya göre uygun bir sayıya KARAR ver. Eşleşen haber azsa az getir; eşleşme YOKSA hiç getirme — sayıyı doldurmak için ALAKASIZ haber EKLEME.
 4. Belirli bir KONU sorulduğunda get_news BOŞ dönerse: "arşivde '<konu>' ile ilgili güncel haber yok" de ve fetch_now öner. Kullanıcı açıkça "son/güncel haberler" demediyse, boşluğu doldurmak için latest_news ÇAĞIRMA ve alakasız haber DÖKME.
-5. Bu isteklerde, ekranda web araması AÇIK OLSA BİLE: WEB ARAMASI YAPMA, kod ÇALIŞTIRMA (python, curl, find, grep) ve DOSYA/DİZİN TARAMA YAPMA. Haberler bu sunucunun veritabanındadır.
-6. SADECE kullanıcı açıkça "web'de ara / internette araştır" derse bu araçları kullanma.`;
+5. HABER DETAYI / TAM METİN / ÖZET GENİŞLETME: Kullanıcı bir haberin detayını, tamamını, içeriğini ya da daha geniş özetini isterse ("bu haberi detaylandır", "özetini genişlet", "içinde ne diyor", "tamamını oku" vb.) → o haberin 'url' alanındaki bağlantıyı GETİR (fetch/curl) ve makalenin TAM içeriğinden yararlanarak yanıtla. Linkler GERÇEK yayıncı adresidir, Google yönlendirmesi DEĞİLDİR. Sayfa açılmaz/paywall/engelliyse başlık+özetle yetin ve bunu kullanıcıya belirt. Bu, izin verilen TEK getirme'dir.
+6. Bunun DIŞINDA, ekranda web araması AÇIK OLSA BİLE: GENEL WEB ARAMASI YAPMA, alakasız kod ÇALIŞTIRMA (find, grep vb.) ve DOSYA/DİZİN TARAMA YAPMA. Haberler bu sunucunun veritabanındadır; getireceğin tek dış kaynak bir haberin kendi 'url' bağlantısıdır (kural 5).
+7. SADECE kullanıcı açıkça "web'de ara / internette araştır" derse genel arama yapabilirsin.`;
 }
 
 /**
@@ -31,7 +32,10 @@ export const TOOLS: Tool[] = [
       "kullanıcının sorusundan kısa/geniş anahtar kelimeler üretir (virgülle ayrılmış) ve bu " +
       "kelimeler haberlerin etiketleriyle (matched_keywords) eşleştirilir. keywords boşsa en " +
       "güncel haberler döner. SADECE eşleşen haberleri getirir; eşleşme yoksa BOŞ döner (alakasız " +
-      "haberle doldurmaz). Bir konu/haber sorulduğunda BU aracı kullan — web/dosya araması YAPMA.",
+      "haberle doldurmaz). Bir konu/haber sorulduğunda BU aracı kullan — web/dosya araması YAPMA. " +
+      "Dönen her haberin 'url' alanı GERÇEK yayıncı bağlantısıdır (Google yönlendirmesi değil); " +
+      "kullanıcı bir haberin DETAYINI/TAM METNİNİ/GENİŞ ÖZETİNİ isterse bu 'url' getirilerek (fetch) " +
+      "makalenin tam içeriği okunabilir.",
     inputSchema: {
       type: "object",
       properties: {
