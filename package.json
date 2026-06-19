@@ -8,6 +8,7 @@
     "start": "node dist/api/index.js",
     "dev": "ts-node-dev --respawn --transpile-only src/api/index.ts",
     "seed": "ts-node src/scripts/seed.ts",
+    "resolve-links": "ts-node src/scripts/resolveLinks.ts",
     "mcp": "node dist/mcp/server.js",
     "mcp:dev": "ts-node src/mcp/server.ts",
     "mcp:http": "node dist/mcp/httpServer.js",

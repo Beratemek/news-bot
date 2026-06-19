@@ -15,5 +15,7 @@ export function buildAggregator(dataSource: DataSource): AggregatorService {
     // VALIDATE_LINKS=false ile kapatılabilir (varsayılan açık).
     validateLinks: (process.env.VALIDATE_LINKS ?? "true").toLowerCase() !== "false",
     linkTimeoutMs: Number(process.env.LINK_TIMEOUT_MS ?? 10000),
+    // GOOGLE_NEWS_RESOLVE=false ile kapatılabilir (varsayılan açık).
+    resolveGoogleLinks: (process.env.GOOGLE_NEWS_RESOLVE ?? "true").toLowerCase() !== "false",
   });
 }

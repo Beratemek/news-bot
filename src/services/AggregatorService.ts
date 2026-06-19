@@ -8,6 +8,7 @@ import { matchKeywords, shouldAccept } from "../utils/keywords";
 import { buildMatchedKeywords } from "../utils/contentKeywords";
 import { urlHash } from "../utils/url";
 import { checkLink } from "../utils/validateLink";
+import { isGoogleNewsUrl, resolveGoogleNewsUrl } from "../utils/googleNews";
 import { mapWithConcurrency, sleep } from "../utils/concurrency";
 import { getSettings, clampFetchLimit } from "./settings";
 import { logger } from "../utils/logger";
@@ -21,6 +22,8 @@ export interface AggregatorConfig extends FetcherOptions {
   validateLinks: boolean;
   /** Link doğrulama isteği için timeout (ms). */
   linkTimeoutMs: number;
+  /** Google News yönlendirme linkleri gerçek yayıncı URL'ine çözülsün mü. */
+  resolveGoogleLinks: boolean;
 }
 
 /** Keyword filtresinden geçmiş, hash'lenmiş aday haber. */
@@ -84,6 +87,11 @@ export class AggregatorService {
     const all = perSource.flatMap((r) => r.candidates);
     const deduped = this.dedupeByHash(all);
     const fresh = await this.dropExisting(deduped);
+
+    // 2.5) Yeni adaylardaki Google News yönlendirme linklerini GERÇEK yayıncı
+    //      URL'ine çevir (urlHash orijinal RSS linkine göre KORUNUR; dedup bozulmaz).
+    //      Yalnız yeni adaylar çözülür → Google'a gereksiz tekrar istek yok.
+    if (this.config.resolveGoogleLinks) await this.resolveGoogleLinks(fresh);
 
     // 3) En yeniyi öne al; linki canlı olanlardan limit kadarını seç (ölü
     //    linkliler DB'ye YAZILMAZ).
@@ -226,6 +234,25 @@ export class AggregatorService {
       out.push(c);
     }
     return out;
+  }
+
+  /**
+   * Google News yönlendirme linklerini gerçek yayıncı URL'ine çözer (yerinde).
+   * `hash` DEĞİŞMEZ (orijinal RSS linkine dayalı) — yalnızca `url` güncellenir.
+   * Çözülemeyen linkler olduğu gibi kalır.
+   */
+  private async resolveGoogleLinks(candidates: Candidate[]): Promise<void> {
+    const targets = candidates.filter((c) => isGoogleNewsUrl(c.url));
+    if (targets.length === 0) return;
+    let resolved = 0;
+    await mapWithConcurrency(targets, this.config.concurrency, async (c) => {
+      const real = await resolveGoogleNewsUrl(c.url, { timeoutMs: this.config.linkTimeoutMs });
+      if (real) {
+        c.url = real;
+        resolved++;
+      }
+    });
+    logger.info("Google News linkleri çözüldü", { hedef: targets.length, cozulen: resolved });
   }
 
   /** Arşivde urlHash'i zaten bulunan adayları eler. */
