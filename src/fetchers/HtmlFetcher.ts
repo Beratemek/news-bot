@@ -49,7 +49,7 @@ export class HtmlFetcher extends BaseFetcher {
       const publishedAt = this.extractDate($, node);
 
       if (title && url) {
-        items.push({ title, url, summary, publishedAt });
+        items.push({ title, url, summary, publishedAt, publisher: null });
       }
     });
 

@@ -11,6 +11,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 
 import { AppDataSource } from "../config/data-source";
+import { companyConfig } from "../config/company";
 import { logger } from "../utils/logger";
 import { TOOLS, buildInstructions } from "./tools";
 import { createDbToolHandler } from "./dbHandlers";
@@ -29,10 +30,9 @@ dotenv.config();
 async function main(): Promise<void> {
   const callTool = createDbToolHandler(AppDataSource);
 
-  const defaultTenant = (process.env.DEFAULT_TENANT_SLUG || "").trim() || undefined;
   const server = new Server(
     { name: "news-bot", version: "1.0.0" },
-    { capabilities: { tools: {} }, instructions: buildInstructions(defaultTenant) }
+    { capabilities: { tools: {} }, instructions: buildInstructions(companyConfig.name) }
   );
 
   // tools/list DB gerektirmez — host bağlandığı an araçları görebilir.

@@ -2,8 +2,8 @@ import { DataSource } from "typeorm";
 import { AggregatorService } from "./AggregatorService";
 
 /**
- * Env değişkenlerinden AggregatorService örneği kurar.
- * index.ts (cron) ve MCP server tarafından ortak kullanılır.
+ * Env değişkenlerinden AggregatorService örneği kurar. Global anahtar kelimeler
+ * ve fetch_limit DB'den (settings) okunduğundan burada yer almaz.
  */
 export function buildAggregator(dataSource: DataSource): AggregatorService {
   return new AggregatorService(dataSource, {

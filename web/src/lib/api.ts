@@ -1,5 +1,15 @@
-import type { AdvisorSuggestion, NewsItem, SiteAdvice, Source, SourceType, Tenant } from "../types";
+import type {
+  AdvisorSuggestion,
+  CompanyConfig,
+  NewsPage,
+  SiteAdvice,
+  Source,
+  SourceType,
+} from "../types";
 
+// Bu panel TEK FİRMA içindir. Farklı firmalar = farklı portlar: her firma kendi
+// backend'ini ayrı API_PORT'ta çalıştırır; panel VITE_API_URL ile o porta bağlanır
+// (ör. ikinci firma: VITE_API_URL=http://localhost:3021/api).
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3020/api";
 
 async function req<T>(path: string, options?: RequestInit): Promise<T> {
@@ -15,57 +25,53 @@ async function req<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  // Tenants
-  listTenants: () => req<Tenant[]>("/tenants"),
-  createTenant: (input: { name: string; defaultKeywords?: string[] }) =>
-    req<Tenant>("/tenants", { method: "POST", body: JSON.stringify(input) }),
-  getTenant: (id: string) => req<Tenant & { sources: Source[] }>(`/tenants/${id}`),
-  updateTenant: (
-    id: string,
-    patch: Partial<Pick<Tenant, "name" | "isActive" | "defaultKeywords" | "about">>,
-  ) => req<Tenant>(`/tenants/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
-  deleteTenant: (id: string) => req(`/tenants/${id}`, { method: "DELETE" }),
+  // Firma yapılandırması (name + keywords .env'ten; about kaydedilebilir)
+  getConfig: () => req<CompanyConfig>("/config"),
+  updateConfig: (input: { about: string | null }) =>
+    req<CompanyConfig>("/config", { method: "PATCH", body: JSON.stringify(input) }),
 
-  // Sources
-  listSources: (tenantId: string) => req<Source[]>(`/tenants/${tenantId}/sources`),
-  addSource: (tenantId: string, input: { name: string; url: string; type: SourceType }) =>
-    req<Source>(`/tenants/${tenantId}/sources`, { method: "POST", body: JSON.stringify(input) }),
+  // Kaynaklar
+  listSources: () => req<Source[]>("/sources"),
+  addSource: (input: { name: string; url: string; type: SourceType }) =>
+    req<Source>("/sources", { method: "POST", body: JSON.stringify(input) }),
   updateSource: (id: string, input: { name?: string; url?: string; type?: SourceType }) =>
     req<Source>(`/sources/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   toggleSource: (id: string, isActive: boolean) =>
     req<Source>(`/sources/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ isActive }) }),
   deleteSource: (id: string) => req(`/sources/${id}`, { method: "DELETE" }),
 
-  // Keywords
-  addKeyword: (tenantId: string, value: string) =>
-    req<string[]>(`/tenants/${tenantId}/keywords`, { method: "POST", body: JSON.stringify({ value }) }),
-  removeKeyword: (tenantId: string, value: string) =>
-    req<string[]>(`/tenants/${tenantId}/keywords/${encodeURIComponent(value)}`, { method: "DELETE" }),
+  // Anahtar kelimeler (global, DB-yönetimli)
+  listKeywords: () => req<string[]>("/keywords"),
+  addKeyword: (value: string) =>
+    req<string[]>("/keywords", { method: "POST", body: JSON.stringify({ value }) }),
+  removeKeyword: (value: string) =>
+    req<string[]>(`/keywords/${encodeURIComponent(value)}`, { method: "DELETE" }),
 
-  // News + scrape
-  listNews: (tenantId: string, q?: string) =>
-    req<NewsItem[]>(`/tenants/${tenantId}/news${q ? `?q=${encodeURIComponent(q)}` : ""}`),
-  scrapeNow: (tenantId: string) =>
-    req<{ sources: number; inserted: number }>(`/tenants/${tenantId}/scrape-now`, { method: "POST" }),
-
-  // Advisor
-  advisorSuggest: (tenantId: string, input: { sector: string; context?: string }) =>
-    req<AdvisorSuggestion>(`/tenants/${tenantId}/advisor/suggest`, {
+  // Haberler + tarama
+  listNews: (params?: { q?: string; page?: number; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return req<NewsPage>(`/news${suffix}`);
+  },
+  scrapeNow: (input?: { limit?: number }) =>
+    req<{ sources: number; inserted: number; accepted: number; limit: number }>("/scrape-now", {
       method: "POST",
-      body: JSON.stringify(input),
-    }),
-  advisorApply: (
-    tenantId: string,
-    input: { sources: { name: string; url: string; type: SourceType }[]; keywords: string[] },
-  ) =>
-    req<{ addedSources: number; addedKeywords: number }>(`/tenants/${tenantId}/advisor/apply`, {
-      method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify(input ?? {}),
     }),
 
-  /** Belirli bir site için doğrulanmış RSS feed(ler)i + keyword'ler. */
-  advisorSite: (tenantId: string, input: { site: string }) =>
-    req<SiteAdvice>(`/tenants/${tenantId}/advisor/site`, {
+  // AI Danışman — kaynak + anahtar kelime önerir; apply ikisini de ekler.
+  advisorSuggest: (input: { sector: string; context?: string }) =>
+    req<AdvisorSuggestion>("/advisor/suggest", { method: "POST", body: JSON.stringify(input) }),
+  advisorSite: (input: { site: string }) =>
+    req<SiteAdvice>("/advisor/site", { method: "POST", body: JSON.stringify(input) }),
+  advisorApply: (input: {
+    sources: { name: string; url: string; type: SourceType }[];
+    keywords: string[];
+  }) =>
+    req<{ addedSources: number; addedKeywords: number }>("/advisor/apply", {
       method: "POST",
       body: JSON.stringify(input),
     }),

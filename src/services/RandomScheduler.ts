@@ -69,11 +69,10 @@ export class RandomScheduler {
     this.running = true;
     const startedAt = Date.now();
     try {
-      const results = await this.aggregator.run();
-      const inserted = results.reduce((s, r) => s + r.inserted, 0);
+      const result = await this.aggregator.run();
       logger.info("Otomatik tarama tamamlandı", {
-        sources: results.length,
-        inserted,
+        sources: result.scannedSources,
+        inserted: result.inserted,
         durationMs: Date.now() - startedAt,
       });
     } catch (err) {

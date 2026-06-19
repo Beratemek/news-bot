@@ -1,19 +1,15 @@
 export type SourceType = "rss" | "html";
 
-export interface Tenant {
-  id: string;
+/** Tek firma yapılandırması (firma adı .env'ten; gerisi DB'den). */
+export interface CompanyConfig {
   name: string;
-  slug: string;
-  isActive: boolean;
-  about?: string | null;
+  about: string | null;
   defaultKeywords: string[];
-  sourceCount?: number;
-  createdAt: string;
+  fetchLimit?: number;
 }
 
 export interface Source {
   id: string;
-  tenantId: string;
   name: string;
   url: string;
   type: SourceType;
@@ -22,14 +18,33 @@ export interface Source {
   createdAt: string;
 }
 
+/** Haber listesinde gösterilen kaynak özeti (join'den gelir). */
+export interface NewsSource {
+  id: string;
+  name: string;
+  url: string;
+  type: SourceType;
+}
+
 export interface NewsItem {
   id: string;
   title: string;
   summary: string | null;
   url: string;
+  publisher: string | null;
   publishedAt: string | null;
+  /** Haberi tanımlayan anahtar kelimeler (küratörlü ⊕ içerik). */
   matchedKeywords: string[];
   createdAt: string;
+  source?: NewsSource | null;
+}
+
+/** Sayfalı haber yanıtı. */
+export interface NewsPage {
+  items: NewsItem[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 export interface AdvisorSource {

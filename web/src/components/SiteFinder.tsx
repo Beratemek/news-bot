@@ -16,12 +16,22 @@ function hostOf(url: string): string {
   }
 }
 
+function toggle(set: Set<string>, key: string): Set<string> {
+  const next = new Set(set);
+  next.has(key) ? next.delete(key) : next.add(key);
+  return next;
+}
+
 /**
- * "Belirli bir site ekle" kutusu: kullanıcı site adı yazar (ör. Bloomberg),
- * AI o site için çalışan RSS feed(ler)i + keyword önerir; sistem her feed'i
- * gerçekten çekip doğrular (kaç haber dönüyor). Kullanıcı seçip uygular.
+ * "Belirli bir site ekle": kullanıcı site adı yazar (ör. Bloomberg), AI o site
+ * için çalışan RSS feed(ler)i + keyword önerir; sistem her feed'i doğrular.
+ * Seçilenler kaynak + anahtar kelime olarak eklenir.
  */
-export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplied: () => void }) {
+export function SiteFinder({
+  onApplied,
+}: {
+  onApplied: (added: { addedSources: number; addedKeywords: number }) => void;
+}) {
   const [site, setSite] = useState("");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -36,9 +46,8 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
     setError(null);
     setResult(null);
     try {
-      const data = await api.advisorSite(tenantId, { site: site.trim() });
+      const data = await api.advisorSite({ site: site.trim() });
       setResult(data);
-      // Varsayılan: yalnızca DOĞRULANMIŞ (çalışan) feed'ler seçili gelsin.
       setPickedSources(new Set(data.sources.filter((s) => s.valid).map((s) => s.url)));
       setPickedKeywords(new Set(data.keywords));
     } catch (e) {
@@ -56,21 +65,15 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
         .filter((s) => pickedSources.has(s.url))
         .map((s) => ({ name: s.name, url: s.url, type: s.type }));
       const keywords = result.keywords.filter((k) => pickedKeywords.has(k));
-      await api.advisorApply(tenantId, { sources, keywords });
+      const added = await api.advisorApply({ sources, keywords });
       setResult(null);
       setSite("");
-      onApplied();
+      onApplied(added);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Uygulanamadı.");
     } finally {
       setApplying(false);
     }
-  };
-
-  const toggle = (set: Set<string>, key: string, update: (s: Set<string>) => void) => {
-    const next = new Set(set);
-    next.has(key) ? next.delete(key) : next.add(key);
-    update(next);
   };
 
   const pickedCount = pickedSources.size + pickedKeywords.size;
@@ -84,7 +87,7 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
         <div>
           <h3 className="font-semibold">Belirli Bir Site Ekle</h3>
           <p className="text-sm text-muted-foreground">
-            Site adını yaz (ör. Bloomberg); AI çalışan feed'ini bulup doğrular, ekle.
+            Site adını yaz (ör. Bloomberg); AI çalışan feed'ini bulup doğrular, seçip ekle.
           </p>
         </div>
       </div>
@@ -119,7 +122,7 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
                       key={s.url}
                       type="button"
                       disabled={!s.valid}
-                      onClick={() => toggle(pickedSources, s.url, setPickedSources)}
+                      onClick={() => setPickedSources((p) => toggle(p, s.url))}
                       className={cn(
                         "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors",
                         !s.valid
@@ -180,7 +183,7 @@ export function SiteFinder({ tenantId, onApplied }: { tenantId: string; onApplie
                       <button
                         key={kw}
                         type="button"
-                        onClick={() => toggle(pickedKeywords, kw, setPickedKeywords)}
+                        onClick={() => setPickedKeywords((p) => toggle(p, kw))}
                         className={cn(
                           "flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors",
                           on

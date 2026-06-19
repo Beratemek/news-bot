@@ -1,9 +1,9 @@
 import "reflect-metadata";
 import * as dotenv from "dotenv";
 import { DataSource } from "typeorm";
-import { Tenant } from "../entities/Tenant";
 import { Source } from "../entities/Source";
 import { News } from "../entities/News";
+import { CompanySetting } from "../entities/CompanySetting";
 
 dotenv.config();
 
@@ -20,7 +20,7 @@ export const AppDataSource = new DataSource({
   synchronize: process.env.DB_SYNCHRONIZE === "true",
   logging: process.env.DB_LOGGING === "true",
 
-  entities: [Tenant, Source, News],
+  entities: [Source, News, CompanySetting],
   migrations: ["src/migrations/*.ts"],
   subscribers: [],
 });

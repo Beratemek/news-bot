@@ -10,16 +10,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  tenantId: string;
   about: string;
-  onApplied: () => void;
+  onApplied: (added: { addedSources: number; addedKeywords: number }) => void;
+  onSaveAbout: (about: string) => Promise<void>;
 }
 
-export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props) {
+function toggle(set: Set<string>, key: string): Set<string> {
+  const next = new Set(set);
+  next.has(key) ? next.delete(key) : next.add(key);
+  return next;
+}
+
+export function AdvisorPanel({ about: initialAbout, onApplied, onSaveAbout }: Props) {
   const [about, setAbout] = useState(initialAbout);
   const [savedAbout, setSavedAbout] = useState(initialAbout);
   const [saving, setSaving] = useState(false);
-
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,23 +34,21 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
 
   const dirty = about !== savedAbout;
 
-  // "Firma Hakkında" alanı içeriğe göre aşağı doğru otomatik büyür.
   const aboutRef = useRef<HTMLTextAreaElement>(null);
-  const autoGrowAbout = () => {
+  const autoGrow = () => {
     const el = aboutRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   };
-  useEffect(autoGrowAbout, [about]);
+  useEffect(autoGrow, [about]);
 
   const saveAbout = async () => {
     setSaving(true);
     setError(null);
     try {
-      await api.updateTenant(tenantId, { about });
+      await onSaveAbout(about);
       setSavedAbout(about);
-      onApplied();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kaydedilemedi.");
     } finally {
@@ -58,7 +61,7 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
     setLoading(true);
     setError(null);
     try {
-      const data = await api.advisorSuggest(tenantId, { sector: about });
+      const data = await api.advisorSuggest({ sector: about });
       setSuggestion(data);
       setPickedSources(new Set(data.sources.map((s) => s.url)));
       setPickedKeywords(new Set(data.keywords));
@@ -77,20 +80,14 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
         .filter((s) => pickedSources.has(s.url))
         .map((s) => ({ name: s.name, url: s.url, type: s.type }));
       const keywords = suggestion.keywords.filter((k) => pickedKeywords.has(k));
-      await api.advisorApply(tenantId, { sources, keywords });
+      const added = await api.advisorApply({ sources, keywords });
       setSuggestion(null);
-      onApplied();
+      onApplied(added);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Uygulanamadı.");
     } finally {
       setApplying(false);
     }
-  };
-
-  const toggle = (set: Set<string>, key: string, update: (s: Set<string>) => void) => {
-    const next = new Set(set);
-    next.has(key) ? next.delete(key) : next.add(key);
-    update(next);
   };
 
   const pickedCount = pickedSources.size + pickedKeywords.size;
@@ -104,7 +101,7 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
         <div>
           <h3 className="font-semibold">Firma Hakkında &amp; AI Danışman</h3>
           <p className="text-sm text-muted-foreground">
-            Firmayı tanımla ve kaydet; danışman bu bilgiye göre site ve anahtar kelime önersin.
+            Firmayı tanımla ve kaydet; danışman site ve anahtar kelime önersin, seçip uygula.
           </p>
         </div>
       </div>
@@ -121,13 +118,13 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
           </div>
           <Textarea
             ref={aboutRef}
-            placeholder="Firmanı uzunca anlat: ne iş yapar, hangi ürün/hizmetler, hedef pazar, rakipler, ilgilendiği konular..."
+            placeholder="Firmanı anlat: ne iş yapar, hangi ürün/hizmetler, hedef pazar, ilgilendiği konular..."
             value={about}
             onChange={(e) => {
               setAbout(e.target.value);
-              autoGrowAbout();
+              autoGrow();
             }}
-            className="min-h-44 max-h-[70vh] resize-none overflow-y-auto"
+            className="min-h-32 max-h-[60vh] resize-none overflow-y-auto"
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={saveAbout} disabled={saving || !dirty}>
@@ -158,7 +155,7 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
                       <button
                         key={s.url}
                         type="button"
-                        onClick={() => toggle(pickedSources, s.url, setPickedSources)}
+                        onClick={() => setPickedSources((p) => toggle(p, s.url))}
                         className={cn(
                           "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors",
                           on
@@ -210,7 +207,7 @@ export function AdvisorPanel({ tenantId, about: initialAbout, onApplied }: Props
                       <button
                         key={kw}
                         type="button"
-                        onClick={() => toggle(pickedKeywords, kw, setPickedKeywords)}
+                        onClick={() => setPickedKeywords((p) => toggle(p, kw))}
                         className={cn(
                           "flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors",
                           on

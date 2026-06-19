@@ -1,7 +1,7 @@
 {
   "name": "news-bot",
   "version": "1.0.0",
-  "description": "Multi-tenant sektörel haber takip ve arşivleme botu (RSS + HTML scraping)",
+  "description": "Tek-firma sektörel haber takip ve arşivleme botu (RSS + HTML scraping, LLM anahtar kelime)",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -14,8 +14,6 @@
     "mcp:http:dev": "ts-node src/mcp/httpServer.ts",
     "mcp:http:db": "node dist/mcp/httpServerDb.js",
     "mcp:http:db:dev": "ts-node src/mcp/httpServerDb.ts",
-    "mcp:tenant1": "cross-env DEFAULT_TENANT_SLUG=demo-maden MCP_HTTP_PORT=3013 node dist/mcp/httpServerDb.js",
-    "mcp:tenant2": "cross-env DEFAULT_TENANT_SLUG=demo-mermer MCP_HTTP_PORT=3014 node dist/mcp/httpServerDb.js",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "typeorm": "typeorm-ts-node-commonjs",

@@ -2,6 +2,7 @@ import "reflect-metadata";
 import * as dotenv from "dotenv";
 import { AppDataSource } from "../config/data-source";
 import { buildAggregator } from "../services/buildAggregator";
+import { ensureSchema } from "../services/settings";
 import { AdvisorService } from "../services/AdvisorService";
 import { RandomScheduler } from "../services/RandomScheduler";
 import { createApiServer } from "./server";
@@ -15,6 +16,7 @@ dotenv.config();
  */
 async function bootstrap(): Promise<void> {
   await AppDataSource.initialize();
+  await ensureSchema(AppDataSource);
   logger.info("API: veritabanı bağlantısı kuruldu");
 
   const aggregator = buildAggregator(AppDataSource);

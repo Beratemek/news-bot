@@ -3,13 +3,10 @@ import {
   CreateDateColumn,
   Entity,
   Index,
-  JoinColumn,
-  ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from "typeorm";
-import { Tenant } from "./Tenant";
 import { News } from "./News";
 
 export enum SourceType {
@@ -37,24 +34,13 @@ export interface HtmlSelectors {
 }
 
 /**
- * Bir tenant'a ait taranacak kaynak (RSS feed veya HTML sayfası).
+ * Taranacak kaynak (RSS feed veya HTML sayfası). Multi-tenant kaldırıldı:
+ * tüm kaynaklar tek firmaya aittir; firma bilgisi `.env`'ten gelir.
  */
 @Entity({ name: "sources" })
-@Index(["tenant", "url"], { unique: true })
 export class Source {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
-
-  @ManyToOne(() => Tenant, (tenant) => tenant.sources, {
-    onDelete: "CASCADE",
-    nullable: false,
-  })
-  @JoinColumn({ name: "tenant_id" })
-  tenant!: Tenant;
-
-  @Index()
-  @Column({ name: "tenant_id", type: "uuid" })
-  tenantId!: string;
 
   @Column({ type: "varchar", length: 160 })
   name!: string;
@@ -62,6 +48,7 @@ export class Source {
   @Column({ type: "enum", enum: SourceType })
   type!: SourceType;
 
+  @Index({ unique: true })
   @Column({ type: "text" })
   url!: string;
 
@@ -69,9 +56,10 @@ export class Source {
   isActive!: boolean;
 
   /**
-   * Bu kaynağa özel anahtar kelimeler. Tenant.defaultKeywords ile
-   * birleştirilir. Boş ise yalnızca tenant varsayılanları kullanılır.
-   * Liste tamamen boşsa filtreleme yapılmaz (tüm haberler alınır).
+   * Bu kaynağa özel anahtar kelimeler. Firma geneli varsayılan kelimeler
+   * (COMPANY_KEYWORDS) ile birleştirilerek çekim sırasında filtreleme yapılır.
+   * Liste (ve firma varsayılanları) tamamen boşsa filtreleme yapılmaz —
+   * kaynaktan gelen tüm haberler alınır.
    */
   @Column({ type: "text", array: true, default: () => "'{}'" })
   keywords!: string[];

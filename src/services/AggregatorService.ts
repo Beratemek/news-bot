@@ -1,12 +1,14 @@
-import { DataSource, Repository } from "typeorm";
+import { DataSource, In, Repository } from "typeorm";
 import { Source } from "../entities/Source";
 import { News } from "../entities/News";
 import { FetcherFactory } from "../fetchers/FetcherFactory";
 import { FetcherOptions } from "../fetchers/BaseFetcher";
 import { RawNewsItem } from "../fetchers/types";
 import { matchKeywords, shouldAccept } from "../utils/keywords";
+import { buildMatchedKeywords } from "../utils/contentKeywords";
 import { urlHash } from "../utils/url";
 import { mapWithConcurrency, sleep } from "../utils/concurrency";
+import { getSettings, clampFetchLimit } from "./settings";
 import { logger } from "../utils/logger";
 
 export interface AggregatorConfig extends FetcherOptions {
@@ -16,181 +18,178 @@ export interface AggregatorConfig extends FetcherOptions {
   disableAfterErrors: number;
 }
 
-export interface SourceRunResult {
-  sourceId: string;
-  sourceName: string;
+/** Keyword filtresinden geçmiş, hash'lenmiş aday haber. */
+type Candidate = RawNewsItem & { matchedCurated: string[]; hash: string; sourceId: string };
+
+export interface RunResult {
+  scannedSources: number;
   fetched: number;
   accepted: number;
   inserted: number;
   duplicates: number;
-  error?: string;
+  limit: number;
+  perSource: { source: string; fetched: number; accepted: number; error?: string }[];
 }
 
 /**
- * Botun çekirdeği. Aktif kaynakları okur, her birini sınırlı paralellikle
- * tarar, keyword filtresi uygular, mükerrerleri eler ve yeni haberleri yazar.
- *
- * Idempotent: aynı haber tekrar gelse bile (tenantId, urlHash) unique kısıtı
- * + ON CONFLICT DO NOTHING sayesinde çift kayıt oluşmaz.
+ * Botun çekirdeği (TEK FİRMA). Aktif kaynakları sınırlı paralellikle tarar,
+ * (global default_keywords ∪ kaynak.keywords) ile filtreler, her haberi LLM'siz
+ * algoritmik anahtar kelimelerle etiketler, fetch_limit kadar en yeniyi seçer
+ * ve yazar. Idempotent: urlHash unique + ON CONFLICT DO NOTHING.
  */
 export class AggregatorService {
   private readonly sourceRepo: Repository<Source>;
   private readonly newsRepo: Repository<News>;
 
   constructor(
-    dataSource: DataSource,
-    private readonly config: AggregatorConfig
+    private readonly dataSource: DataSource,
+    private readonly config: AggregatorConfig,
   ) {
     this.sourceRepo = dataSource.getRepository(Source);
     this.newsRepo = dataSource.getRepository(News);
   }
 
   /**
-   * Tek bir tarama turu. Filtre verilmezse tüm aktif kaynaklar taranır.
-   * MCP'den belirli bir müşteri/kaynak için anlık tarama tetiklemek için
-   * filter kullanılır.
+   * Tek tarama turu. Global default_keywords + fetch_limit DB'den okunur.
+   * @param opts.sourceId Yalnızca bir kaynağı tara.
+   * @param opts.limit    Bu tur için çekme limiti (clamp 5-100); yoksa fetch_limit.
    */
-  async run(filter?: { tenantId?: string; sourceId?: string }): Promise<SourceRunResult[]> {
+  async run(opts?: { sourceId?: string; limit?: number }): Promise<RunResult> {
+    const settings = await getSettings(this.dataSource);
+    const globalKeywords = settings.defaultKeywords ?? [];
+    const limit = clampFetchLimit(opts?.limit, settings.fetchLimit);
+
     const where: Record<string, unknown> = { isActive: true };
-    if (filter?.tenantId) where.tenantId = filter.tenantId;
-    if (filter?.sourceId) where.id = filter.sourceId;
+    if (opts?.sourceId) where.id = opts.sourceId;
+    const sources = await this.sourceRepo.find({ where });
 
-    const sources = await this.sourceRepo.find({
-      where,
-      relations: { tenant: true },
+    logger.info("Tarama başladı", { activeSources: sources.length, limit });
+
+    // 1) Her kaynağı tara → aday haberler (kaynak başarı/hata da işaretlenir).
+    const perSource = await mapWithConcurrency(sources, this.config.concurrency, (s) =>
+      this.scanSource(s, globalKeywords),
+    );
+
+    // 2) Tüm adayları topla, parti içi + arşivdeki mükerrerleri ele.
+    const all = perSource.flatMap((r) => r.candidates);
+    const deduped = this.dedupeByHash(all);
+    const fresh = await this.dropExisting(deduped);
+
+    // 3) En yeniyi öne al, limite göre kes.
+    fresh.sort((a, b) => this.recency(b) - this.recency(a));
+    const selected = fresh.slice(0, limit);
+
+    // 4) Algoritmik etiketle, entity'leştir, yaz.
+    const entities = selected.map((c) =>
+      this.newsRepo.create({
+        sourceId: c.sourceId,
+        title: c.title,
+        summary: c.summary,
+        url: c.url,
+        publisher: c.publisher,
+        urlHash: c.hash,
+        publishedAt: c.publishedAt,
+        matchedKeywords: buildMatchedKeywords(c.matchedCurated, c.title, c.summary),
+      }),
+    );
+    const inserted = entities.length > 0 ? await this.insertNew(entities) : 0;
+
+    const result: RunResult = {
+      scannedSources: sources.length,
+      fetched: perSource.reduce((s, r) => s + r.fetched, 0),
+      accepted: fresh.length,
+      inserted,
+      duplicates: selected.length - inserted,
+      limit,
+      perSource: perSource.map((r) => ({
+        source: r.source,
+        fetched: r.fetched,
+        accepted: r.candidates.length,
+        error: r.error,
+      })),
+    };
+    logger.info("Tarama bitti", {
+      inserted: result.inserted,
+      accepted: result.accepted,
+      limit,
     });
-
-    logger.info("Tarama başladı", { activeSources: sources.length });
-
-    const results = await mapWithConcurrency(
-      sources,
-      this.config.concurrency,
-      (source) => this.processSource(source)
-    );
-
-    const totals = results.reduce(
-      (acc, r) => {
-        acc.inserted += r.inserted;
-        acc.duplicates += r.duplicates;
-        acc.errors += r.error ? 1 : 0;
-        return acc;
-      },
-      { inserted: 0, duplicates: 0, errors: 0 }
-    );
-
-    logger.info("Tarama bitti", totals);
-    return results;
+    return result;
   }
 
-  /** Tek kaynak: fetch → filtrele → dedupe → kaydet. Hata izole edilir. */
-  private async processSource(source: Source): Promise<SourceRunResult> {
-    const result: SourceRunResult = {
-      sourceId: source.id,
-      sourceName: source.name,
-      fetched: 0,
-      accepted: 0,
-      inserted: 0,
-      duplicates: 0,
-    };
-
+  /** Tek kaynak: fetch → filtrele → aday üret. Hata izole edilir. */
+  private async scanSource(
+    source: Source,
+    globalKeywords: string[],
+  ): Promise<{ source: string; sourceId: string; fetched: number; candidates: Candidate[]; error?: string }> {
     try {
-      // Hedef siteyi yormamak için her kaynaktan önce küçük gecikme.
-      if (this.config.requestDelayMs > 0) {
-        await sleep(this.config.requestDelayMs);
-      }
+      if (this.config.requestDelayMs > 0) await sleep(this.config.requestDelayMs);
 
       const fetcher = FetcherFactory.create(source, {
         timeoutMs: this.config.timeoutMs,
         userAgent: this.config.userAgent,
       });
-
       const rawItems = await fetcher.fetch();
-      result.fetched = rawItems.length;
 
-      // Tenant varsayılan + kaynak özel keyword'lerini birleştir.
-      const keywords = this.mergeKeywords(source);
-
-      const candidates = this.filterAndMap(source, rawItems, keywords);
-      result.accepted = candidates.length;
-
-      if (candidates.length > 0) {
-        const inserted = await this.insertNew(candidates);
-        result.inserted = inserted;
-        result.duplicates = candidates.length - inserted;
+      const keywords = Array.from(new Set([...globalKeywords, ...(source.keywords ?? [])]));
+      const candidates: Candidate[] = [];
+      for (const item of rawItems) {
+        const matched = matchKeywords(item, keywords);
+        if (!shouldAccept(matched, keywords)) continue;
+        candidates.push({
+          ...item,
+          matchedCurated: matched,
+          hash: urlHash(item.url),
+          sourceId: source.id,
+        });
       }
 
       await this.markSuccess(source);
-      logger.info("Kaynak tamamlandı", {
-        source: source.name,
-        ...pick(result, ["fetched", "accepted", "inserted", "duplicates"]),
-      });
+      return { source: source.name, sourceId: source.id, fetched: rawItems.length, candidates };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      result.error = message;
       await this.markFailure(source, message);
       logger.error("Kaynak hatası", { source: source.name, error: message });
+      return { source: source.name, sourceId: source.id, fetched: 0, candidates: [], error: message };
     }
-
-    return result;
   }
 
-  private mergeKeywords(source: Source): string[] {
-    const tenantDefaults = source.tenant?.defaultKeywords ?? [];
-    return Array.from(new Set([...tenantDefaults, ...(source.keywords ?? [])]));
+  /** En güncellik anahtarı: publishedAt yoksa "şimdi" (yeni çekilen önce gelsin). */
+  private recency(c: Candidate): number {
+    return c.publishedAt ? c.publishedAt.getTime() : Date.now();
   }
 
-  /** Keyword filtresi uygula ve DB'ye yazılabilir News entity'lerine dönüştür. */
-  private filterAndMap(
-    source: Source,
-    rawItems: RawNewsItem[],
-    keywords: string[]
-  ): News[] {
-    const seenHashes = new Set<string>();
-    const out: News[] = [];
-
-    for (const item of rawItems) {
-      const matched = matchKeywords(item, keywords);
-      if (!shouldAccept(matched, keywords)) continue;
-
-      const hash = urlHash(item.url);
-      // Aynı tarama içindeki tekrarları da ele (bazı feed'ler aynı linki
-      // birden çok kez verebilir).
-      if (seenHashes.has(hash)) continue;
-      seenHashes.add(hash);
-
-      const news = this.newsRepo.create({
-        tenantId: source.tenantId,
-        sourceId: source.id,
-        title: item.title,
-        summary: item.summary,
-        url: item.url,
-        urlHash: hash,
-        publishedAt: item.publishedAt,
-        matchedKeywords: matched,
-      });
-      out.push(news);
+  /** Parti içi hash mükerrerlerini eler. */
+  private dedupeByHash(items: Candidate[]): Candidate[] {
+    const seen = new Set<string>();
+    const out: Candidate[] = [];
+    for (const c of items) {
+      if (seen.has(c.hash)) continue;
+      seen.add(c.hash);
+      out.push(c);
     }
     return out;
   }
 
-  /**
-   * Mükerrer kontrolü: (tenantId, urlHash) unique kısıtına çarpan kayıtları
-   * sessizce atlar (ON CONFLICT DO NOTHING). Tek bir INSERT ile hem
-   * performanslı hem yarış koşullarına (race condition) dayanıklıdır —
-   * "önce SELECT et, sonra INSERT et" yaklaşımındaki TOCTOU açığını kapatır.
-   *
-   * @returns Gerçekten eklenen (çakışmayan) kayıt sayısı.
-   */
+  /** Arşivde urlHash'i zaten bulunan adayları eler. */
+  private async dropExisting(candidates: Candidate[]): Promise<Candidate[]> {
+    if (candidates.length === 0) return [];
+    const existing = await this.newsRepo.find({
+      where: { urlHash: In(candidates.map((c) => c.hash)) },
+      select: ["urlHash"],
+    });
+    const existingSet = new Set(existing.map((e) => e.urlHash));
+    return candidates.filter((c) => !existingSet.has(c.hash));
+  }
+
+  /** ON CONFLICT DO NOTHING; gerçekten eklenen kayıt sayısını döner. */
   private async insertNew(items: News[]): Promise<number> {
     const res = await this.newsRepo
       .createQueryBuilder()
       .insert()
       .into(News)
       .values(items)
-      .orIgnore() // Postgres'te ON CONFLICT DO NOTHING üretir.
+      .orIgnore()
       .execute();
-
-    // identifiers yalnızca gerçekten eklenen satırlar için dolar.
     return res.identifiers.filter((id) => id != null).length;
   }
 
@@ -205,13 +204,11 @@ export class AggregatorService {
   private async markFailure(source: Source, message: string): Promise<void> {
     const errorCount = (source.errorCount ?? 0) + 1;
     const shouldDisable = errorCount >= this.config.disableAfterErrors;
-
     await this.sourceRepo.update(source.id, {
       errorCount,
       lastError: message.slice(0, 500),
       ...(shouldDisable ? { isActive: false } : {}),
     });
-
     if (shouldDisable) {
       logger.warn("Kaynak çok fazla hata verdi, pasifleştirildi", {
         source: source.name,
@@ -219,11 +216,4 @@ export class AggregatorService {
       });
     }
   }
-}
-
-/** Küçük yardımcı: nesneden alanları seç. */
-function pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Pick<T, K> {
-  const out = {} as Pick<T, K>;
-  for (const k of keys) out[k] = obj[k];
-  return out;
 }

@@ -1,14 +1,14 @@
 import { DataSource } from "typeorm";
-import { Tenant } from "../entities/Tenant";
 import { Source } from "../entities/Source";
 import { News } from "../entities/News";
 import { buildAggregator } from "../services/buildAggregator";
+import { getSettings, ensureSchema } from "../services/settings";
 import { asString, asInt } from "./tools";
 import { logger } from "../utils/logger";
 
 /**
- * Veritabanı destekli MCP araç mantığı. stdio (server.ts) ve HTTP
- * (httpServerDb.ts) sunucularının ORTAK kaynağı — tek bir doğru uygulama.
+ * Veritabanı destekli MCP araç mantığı (TEK FİRMA). stdio (server.ts) ve HTTP
+ * (httpServerDb.ts) sunucularının ORTAK kaynağı. LLM'siz çalışır.
  */
 
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
@@ -29,21 +29,34 @@ function formatNews(items: News[]): unknown {
       title: n.title,
       summary: n.summary,
       url: n.url,
-      tenant: n.tenant?.slug,
+      publisher: n.publisher ?? n.source?.name ?? null,
       source: n.source?.name,
       matchedKeywords: n.matchedKeywords,
       publishedAt: n.publishedAt,
-      archivedAt: n.createdAt,
     })),
   };
 }
 
-// DB bağlantısını tembel başlatır: Postgres ilk araç çağrısında bağlanır,
-// böylece host server'ı açtığında DB kapalı olsa bile süreç çökmez.
+/** Virgülle ayrılmış keyword string'ini temizler (küçük harf tr-TR, tekilleştir). */
+function parseKeywords(raw: string | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(",")) {
+    const v = part.trim().toLocaleLowerCase("tr-TR");
+    if (v.length < 2 || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
+
+// DB bağlantısını tembel başlatır.
 let dbReady: Promise<void> | null = null;
 function ensureDb(dataSource: DataSource): Promise<void> {
   if (!dbReady) {
     dbReady = (dataSource.isInitialized ? Promise.resolve(dataSource) : dataSource.initialize())
+      .then(() => ensureSchema(dataSource))
       .then(() => logger.info("MCP: veritabanı bağlantısı kuruldu"))
       .catch((err) => {
         dbReady = null;
@@ -53,93 +66,50 @@ function ensureDb(dataSource: DataSource): Promise<void> {
   return dbReady;
 }
 
-/**
- * Verilen DataSource'a bağlı bir araç-çalıştırıcı (tool dispatcher) üretir.
- * Dönen fonksiyon (name, args) alır ve ToolResult döner.
- */
 export function createDbToolHandler(dataSource: DataSource) {
-  // Tek-firma modu: ayarlıysa tenantSlug verilmediğinde bu firma kullanılır.
-  const defaultTenant = asString(process.env.DEFAULT_TENANT_SLUG);
-
   return async function callTool(
     name: string,
-    args: Record<string, unknown>
+    args: Record<string, unknown>,
   ): Promise<ToolResult> {
-    // tenantSlug verilmemişse varsayılan firmaya düş.
-    const resolveSlug = (): string | undefined => asString(args.tenantSlug) ?? defaultTenant;
     try {
       await ensureDb(dataSource);
-      const tenantRepo = dataSource.getRepository(Tenant);
       const sourceRepo = dataSource.getRepository(Source);
       const newsRepo = dataSource.getRepository(News);
-      const aggregator = buildAggregator(dataSource);
 
       switch (name) {
-        case "list_tenants": {
-          const tenants = await tenantRepo.find({ order: { name: "ASC" } });
-          const rows = await Promise.all(
-            tenants.map(async (t) => ({
-              slug: t.slug,
-              name: t.name,
-              isActive: t.isActive,
-              keywords: t.defaultKeywords,
-              sourceCount: await sourceRepo.count({ where: { tenantId: t.id } }),
-              newsCount: await newsRepo.count({ where: { tenantId: t.id } }),
-            }))
-          );
-          return text(rows);
-        }
-
-        case "list_sources": {
-          const slug = resolveSlug();
-          const where: Record<string, unknown> = {};
-          if (slug) {
-            const tenant = await tenantRepo.findOne({ where: { slug } });
-            if (!tenant) return text(`Müşteri bulunamadı: ${slug}`, true);
-            where.tenantId = tenant.id;
-          }
-          const sources = await sourceRepo.find({
-            where,
-            relations: { tenant: true },
-            order: { name: "ASC" },
-          });
-          const rows = sources.map((s) => ({
-            tenant: s.tenant?.slug,
-            name: s.name,
-            type: s.type,
-            url: s.url,
-            effectiveKeywords: Array.from(
-              new Set([...(s.tenant?.defaultKeywords ?? []), ...(s.keywords ?? [])])
-            ),
-            isActive: s.isActive,
-            lastFetchedAt: s.lastFetchedAt,
-            errorCount: s.errorCount,
-            lastError: s.lastError,
-          }));
-          return text(rows);
-        }
-
-        case "search_news": {
-          const slug = resolveSlug();
+        case "get_news": {
+          const keywords = parseKeywords(asString(args.keywords));
           const query = asString(args.query);
-          const keyword = asString(args.keyword);
-          const limit = asInt(args.limit, 10, 1, 50);
+          const limit = asInt(args.limit, 20, 1, 50);
           const sinceHours =
             args.sinceHours != null ? asInt(args.sinceHours, 24, 1, 24 * 365) : undefined;
 
           const qb = newsRepo
             .createQueryBuilder("news")
             .leftJoinAndSelect("news.source", "source")
-            .leftJoinAndSelect("news.tenant", "tenant")
-            .orderBy("news.publishedAt", "DESC")
+            .orderBy("news.publishedAt", "DESC", "NULLS LAST")
             .addOrderBy("news.createdAt", "DESC")
             .limit(limit);
 
-          if (slug) qb.andWhere("tenant.slug = :slug", { slug });
-          if (query) {
-            qb.andWhere("(news.title ILIKE :q OR news.summary ILIKE :q)", { q: `%${query}%` });
+          // Eşleşme: matched_keywords dizi-örtüşmesi (GIN) VEYA her kelime için
+          // title/summary ILIKE (recall) VEYA serbest query.
+          const orParts: string[] = [];
+          const params: Record<string, unknown> = {};
+          if (keywords.length > 0) {
+            orParts.push("news.matchedKeywords && :kws");
+            params.kws = keywords;
+            keywords.forEach((kw, i) => {
+              params[`kw${i}`] = `%${kw}%`;
+              orParts.push(`(news.title ILIKE :kw${i} OR news.summary ILIKE :kw${i})`);
+            });
           }
-          if (keyword) qb.andWhere(":kw = ANY(news.matchedKeywords)", { kw: keyword });
+          if (query) {
+            params.q = `%${query}%`;
+            orParts.push("(news.title ILIKE :q OR news.summary ILIKE :q)");
+          }
+          if (orParts.length > 0) {
+            qb.where(`(${orParts.join(" OR ")})`, params);
+          }
           if (sinceHours) {
             const since = new Date(Date.now() - sinceHours * 3600 * 1000);
             qb.andWhere("(news.publishedAt >= :since OR news.createdAt >= :since)", { since });
@@ -149,40 +119,44 @@ export function createDbToolHandler(dataSource: DataSource) {
         }
 
         case "latest_news": {
-          const slug = resolveSlug();
-          const limit = asInt(args.limit, 10, 1, 50);
-          const qb = newsRepo
+          const limit = asInt(args.limit, 20, 1, 50);
+          const items = await newsRepo
             .createQueryBuilder("news")
             .leftJoinAndSelect("news.source", "source")
-            .leftJoinAndSelect("news.tenant", "tenant")
             .orderBy("news.createdAt", "DESC")
-            .limit(limit);
-          if (slug) qb.andWhere("tenant.slug = :slug", { slug });
-          return text(formatNews(await qb.getMany()));
+            .limit(limit)
+            .getMany();
+          return text(formatNews(items));
+        }
+
+        case "list_sources": {
+          const settings = await getSettings(dataSource);
+          const sources = await sourceRepo.find({ order: { name: "ASC" } });
+          const rows = sources.map((s) => ({
+            name: s.name,
+            type: s.type,
+            url: s.url,
+            effectiveKeywords: Array.from(
+              new Set([...(settings.defaultKeywords ?? []), ...(s.keywords ?? [])]),
+            ),
+            isActive: s.isActive,
+            lastFetchedAt: s.lastFetchedAt,
+            errorCount: s.errorCount,
+            lastError: s.lastError,
+          }));
+          return text(rows);
         }
 
         case "fetch_now": {
-          const slug = resolveSlug();
-          let tenantId: string | undefined;
-          if (slug) {
-            const tenant = await tenantRepo.findOne({ where: { slug } });
-            if (!tenant) return text(`Müşteri bulunamadı: ${slug}`, true);
-            tenantId = tenant.id;
-          }
-          const results = await aggregator.run(tenantId ? { tenantId } : undefined);
+          const limit = args.limit != null ? asInt(args.limit, 20, 5, 100) : undefined;
+          const r = await buildAggregator(dataSource).run({ limit });
           return text({
-            scannedSources: results.length,
-            totalInserted: results.reduce((s, r) => s + r.inserted, 0),
-            totalDuplicates: results.reduce((s, r) => s + r.duplicates, 0),
-            errors: results.filter((r) => r.error).length,
-            perSource: results.map((r) => ({
-              source: r.sourceName,
-              fetched: r.fetched,
-              accepted: r.accepted,
-              inserted: r.inserted,
-              duplicates: r.duplicates,
-              error: r.error,
-            })),
+            scannedSources: r.scannedSources,
+            totalInserted: r.inserted,
+            totalDuplicates: r.duplicates,
+            limit: r.limit,
+            errors: r.perSource.filter((p) => p.error).length,
+            perSource: r.perSource,
           });
         }
 

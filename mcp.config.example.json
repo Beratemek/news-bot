@@ -12,14 +12,17 @@
     "mcpServers": {
       "news-bot": {
         "command": "node",
-        "args": ["c:\\Users\\emexb\\OneDrive\\Desktop\\news-bot\\dist\\mcp\\server.js"],
+        "args": ["c:\\Users\\emexb\\OneDrive\\Desktop\\VIZIOWISE AI\\news-bot\\dist\\mcp\\server.js"],
         "env": {
+          "COMPANY_NAME": "Demo Mermer",
+          "COMPANY_KEYWORDS": "mermer,doğal taş,granit,traverten,mermer ocağı",
           "DB_HOST": "localhost",
           "DB_PORT": "5432",
           "DB_USERNAME": "postgres",
           "DB_PASSWORD": "postgres",
           "DB_NAME": "news_bot",
-          "DB_SYNCHRONIZE": "true"
+          "DB_SYNCHRONIZE": "true",
+          "ANTHROPIC_API_KEY": ""
         }
       }
     }

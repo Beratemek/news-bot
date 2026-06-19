@@ -7,33 +7,19 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from "typeorm";
-import { Tenant } from "./Tenant";
 import { Source } from "./Source";
 
 /**
- * Arşivlenen haber kaydı.
+ * Arşivlenen haber kaydı (TEK FİRMA).
  *
- * Mükerrer kontrolü: aynı tenant içinde `urlHash` benzersizdir. URL'nin
- * kendisi yerine hash'i indexlenir; çünkü URL'ler çok uzun olabilir ve
- * Postgres B-tree index'i ~2.7KB ile sınırlıdır. urlHash deterministik
- * olduğundan upsert / ON CONFLICT için güvenilir bir anahtardır.
+ * Mükerrer kontrolü: `urlHash` global olarak benzersizdir. URL'nin kendisi
+ * yerine hash'i indexlenir (Postgres B-tree ~2.7KB sınırı). urlHash
+ * deterministik olduğundan upsert / ON CONFLICT için güvenilir anahtardır.
  */
 @Entity({ name: "news" })
-@Index(["tenantId", "urlHash"], { unique: true })
 export class News {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
-
-  @ManyToOne(() => Tenant, (tenant) => tenant.news, {
-    onDelete: "CASCADE",
-    nullable: false,
-  })
-  @JoinColumn({ name: "tenant_id" })
-  tenant!: Tenant;
-
-  @Index()
-  @Column({ name: "tenant_id", type: "uuid" })
-  tenantId!: string;
 
   @ManyToOne(() => Source, (source) => source.news, {
     onDelete: "CASCADE",
@@ -55,7 +41,16 @@ export class News {
   @Column({ type: "text" })
   url!: string;
 
+  /**
+   * Gerçek yayıncı adı (ör. "Bloomberg.com"). Google News gibi toplayıcı
+   * feed'lerde başlıktaki " - Yayıncı" sonekinden çıkarılır; doğrudan yayıncı
+   * feed'lerinde null'dır (o durumda Source.name yayıncıyı temsil eder).
+   */
+  @Column({ type: "text", nullable: true })
+  publisher!: string | null;
+
   /** SHA-256(normalized url) — mükerrer kontrolü ve unique index için. */
+  @Index({ unique: true })
   @Column({ type: "varchar", length: 64 })
   urlHash!: string;
 
@@ -63,8 +58,14 @@ export class News {
   @Column({ type: "timestamptz", nullable: true })
   publishedAt!: Date | null;
 
-  /** Eşleşen anahtar kelime etiketleri (hangi keyword'lerle yakalandı). */
-  @Column({ type: "text", array: true, default: () => "'{}'" })
+  /**
+   * HAYATİ KOLON. Haberi tanımlayan 5-10 anahtar kelime:
+   *   [eşleşen küratörlü keyword'ler] ⊕ [haber metninden çıkarılan içerik kelimeleri].
+   * get_news bu kolonu Postgres dizi-örtüşmesiyle (&&, GIN index) sorgu
+   * kelimelerine eşler. GIN index `ensureSchema` ile manuel oluşturulur
+   * (TypeORM @Index dizi kolonunda B-tree üretir; örtüşme için GIN gerekir).
+   */
+  @Column({ name: "matched_keywords", type: "text", array: true, default: () => "'{}'" })
   matchedKeywords!: string[];
 
   @CreateDateColumn({ type: "timestamptz" })
