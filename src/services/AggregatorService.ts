@@ -24,6 +24,8 @@ export interface AggregatorConfig extends FetcherOptions {
   linkTimeoutMs: number;
   /** Google News yönlendirme linkleri gerçek yayıncı URL'ine çözülsün mü. */
   resolveGoogleLinks: boolean;
+  /** Bu tarihten ÖNCE yayınlanan haberler çekilmez (null = sınır yok). */
+  minPublishedAt: Date | null;
 }
 
 /** Keyword filtresinden geçmiş, hash'lenmiş aday haber. */
@@ -199,6 +201,15 @@ export class AggregatorService {
       const keywords = Array.from(new Set([...globalKeywords, ...(source.keywords ?? [])]));
       const candidates: Candidate[] = [];
       for (const item of rawItems) {
+        // Eski haberleri ele: yayın tarihi sınırdan ÖNCE ise atla. Tarihi
+        // belirsiz (null) haberler korunur (eskiliği kanıtlanamaz).
+        if (
+          this.config.minPublishedAt &&
+          item.publishedAt &&
+          item.publishedAt < this.config.minPublishedAt
+        ) {
+          continue;
+        }
         const matched = matchKeywords(item, keywords);
         if (!shouldAccept(matched, keywords)) continue;
         candidates.push({

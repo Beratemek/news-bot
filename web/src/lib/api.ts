@@ -58,6 +58,7 @@ export const api = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return req<NewsPage>(`/news${suffix}`);
   },
+  deleteAllNews: () => req<{ deleted: boolean }>("/news", { method: "DELETE" }),
   scrapeNow: (input?: { limit?: number }) =>
     req<{ sources: number; inserted: number; accepted: number; limit: number | null }>("/scrape-now", {
       method: "POST",

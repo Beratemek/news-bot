@@ -1,11 +1,21 @@
 import { useEffect, useState } from "react";
-import { Loader2, Play } from "lucide-react";
+import { Loader2, Play, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { NewsItem } from "@/types";
 import { SearchBox } from "./SearchBox";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const PAGE = 20;
 
@@ -17,6 +27,8 @@ export function NewsTab() {
   const [loading, setLoading] = useState(true);
   const [scraping, setScraping] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const load = async (q: string, lim: number) => {
     const page = await api.listNews({ q: q.trim() || undefined, limit: lim });
@@ -46,6 +58,21 @@ export function NewsTab() {
     const next = limit + PAGE;
     setLimit(next);
     await load(query, next);
+  };
+
+  const clearAll = async () => {
+    setClearing(true);
+    setMsg(null);
+    try {
+      await api.deleteAllNews();
+      setNews([]);
+      setTotal(0);
+      setMsg("Tüm haberler silindi.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Silme başarısız.");
+    } finally {
+      setClearing(false);
+    }
   };
 
   const scrape = async () => {
@@ -89,9 +116,21 @@ export function NewsTab() {
             <h3 className="font-semibold">Haberler</h3>
             <Badge variant="muted">{total}</Badge>
           </div>
-          <span className="text-xs text-muted-foreground">
-            {news.length} / {total} gösteriliyor
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground">
+              {news.length} / {total} gösteriliyor
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setConfirmClear(true)}
+              disabled={total === 0 || clearing}
+              title="Tüm haberleri sil"
+            >
+              {clearing ? <Loader2 className="animate-spin" /> : <Trash2 />} Tüm Haberleri Sil
+            </Button>
+          </div>
         </div>
         <CardContent className="py-2">
           {loading && news.length === 0 ? (
@@ -149,6 +188,27 @@ export function NewsTab() {
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Tüm haberleri sil?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Arşivdeki {total} haberin tümü kalıcı olarak silinecek. Kaynaklar ve anahtar
+              kelimeler korunur. Bu işlem geri alınamaz.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={clearing}>İptal</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => void clearAll()}
+            >
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

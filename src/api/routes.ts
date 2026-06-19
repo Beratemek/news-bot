@@ -226,6 +226,15 @@ export function createApiRouter(deps: ApiDeps): Router {
     }),
   );
 
+  // Tüm haberleri sil (kaynaklar/kelimeler korunur).
+  router.delete(
+    "/news",
+    ah(async (_req, res) => {
+      await newsRepo.createQueryBuilder().delete().execute();
+      res.json({ data: { deleted: true } });
+    }),
+  );
+
   // --------------------------------------------------------------- Advisor
   router.post(
     "/advisor/suggest",

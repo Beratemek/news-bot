@@ -17,5 +17,15 @@ export function buildAggregator(dataSource: DataSource): AggregatorService {
     linkTimeoutMs: Number(process.env.LINK_TIMEOUT_MS ?? 10000),
     // GOOGLE_NEWS_RESOLVE=false ile kapatılabilir (varsayılan açık).
     resolveGoogleLinks: (process.env.GOOGLE_NEWS_RESOLVE ?? "true").toLowerCase() !== "false",
+    // Bu tarihten önceki haberler çekilmez. Varsayılan 2025-01-01. Geçersiz/boşsa sınır yok.
+    minPublishedAt: parseMinDate(process.env.MIN_PUBLISHED_DATE ?? "2025-01-01"),
   });
+}
+
+/** ISO tarih metnini Date'e çevirir; geçersizse null (sınır yok). */
+function parseMinDate(raw: string): Date | null {
+  const t = raw.trim();
+  if (!t) return null;
+  const d = new Date(t);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
